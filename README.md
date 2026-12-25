@@ -96,10 +96,10 @@ Le client et le serveur doivent être mis en ligne ensemble.
 | `MONG_URI` | Adresse de la base MongoDB Atlas. Ne pas en changer la partie entre `/` et `?` : elle désigne la base utilisée |
 | `SECRET_ACCESS_TOKEN` | Longue valeur aléatoire |
 | `CORS_ORIGIN` | Adresse du site Vercel, sans `/` à la fin |
-| `TRUST_PROXY` | `1` |
+| `TRUST_PROXY` | `3` (Cloudflare et les relais internes de Render) |
 | `FIREBASE_PROJECT_ID` | Identifiant du projet Firebase, pour la connexion Google |
 
-**Client (Vercel)**, dossier `client`, réglé par `client/vercel.json` : `VITE_API_URL` (adresse du serveur Render) et les variables `VITE_FIREBASE_*`. Elles sont lues pendant le build : redéployer après un changement.
+**Client (Vercel)**, dossier `client`, réglé par `client/vercel.json` : `VITE_API_URL` (adresse du serveur Render) et les variables `VITE_FIREBASE_*`. Elles sont lues pendant le build : redéployer après un changement. `VITE_FIREBASE_AUTH_DOMAIN` est l'adresse du site Vercel, pour que Google l'affiche à la connexion : `vercel.json` relaie `/__/auth/` vers Firebase, et `https://<site>/__/auth/handler` doit figurer dans les URI de redirection du client OAuth Google.
 
 Ajouter aussi l'adresse du site aux domaines autorisés de Firebase Authentication.
 
