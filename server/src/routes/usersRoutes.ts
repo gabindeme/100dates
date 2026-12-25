@@ -10,6 +10,7 @@ import {
   getAuthTypesStat,
 } from "../controllers/userController.js";
 import { verifyToken } from "../middlewares/verifyToken.js";
+import { requireSelfOrAdmin } from "../middlewares/requireSelfOrAdmin.js";
 
 export const userRouter: Router = express.Router();
 
@@ -32,8 +33,9 @@ userRouter.post("/", verifyToken({ role: "admin" }), createUser);
  * @description Updates an existing user by their ID.
  * @param {string} id - The ID of the user to update.
  * @middleware verifyToken() - Ensures the user is authenticated to access this route.
+ * @middleware requireSelfOrAdmin - Ensures the account belongs to the user, unless they are an admin.
  */
-userRouter.put("/:id", verifyToken(), updateUser);
+userRouter.put("/:id", verifyToken(), requireSelfOrAdmin, updateUser);
 
 /**
  * @route DELETE /:id
@@ -55,8 +57,9 @@ userRouter.get("/utils/generatePassword", verifyToken({ role: "admin" }), genera
  * @description Updates the password of the user by their ID.
  * @param {string} id - The ID of the user to update the password for.
  * @middleware verifyToken() - Ensures the user is authenticated to access this route.
+ * @middleware requireSelfOrAdmin - Ensures the account belongs to the user, unless they are an admin.
  */
-userRouter.put("/:id/password", verifyToken(), updatePassword);
+userRouter.put("/:id/password", verifyToken(), requireSelfOrAdmin, updatePassword);
 
 /**
  * @route DELETE /delete/account

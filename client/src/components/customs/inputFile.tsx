@@ -13,6 +13,7 @@ interface InputFileProps {
   buttonText?: string;
   id?: string;
   disabled?: boolean;
+  accept?: string;
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   className?: string;
 }
@@ -22,6 +23,7 @@ export function InputFile({
   buttonText = "choose_file",
   id = "picture",
   disabled = false,
+  accept,
   onChange,
   className = "",
 }: InputFileProps) {
@@ -41,7 +43,7 @@ export function InputFile({
         <Button type="button" onClick={handleClick} variant="outline" className="w-full" disabled={disabled}>
           {t("components.inputFile." + `${buttonText}`)}
         </Button>
-        <Input ref={inputRef} id={id} type="file" className="hidden" onChange={onChange} disabled={disabled} />
+        <Input ref={inputRef} id={id} type="file" accept={accept} className="hidden" onChange={onChange} disabled={disabled} />
       </div>
     </div>
   );

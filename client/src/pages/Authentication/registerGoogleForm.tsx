@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { axiosConfig } from "@/config/axiosConfig";
 import { toast } from "sonner";
+import { getGoogleIdToken } from "@/lib/googleAuth";
 import { RegisterForm } from "@/components/customs/registerForm";
 
 export const RegisterGoogleForm = () => {
@@ -25,7 +26,9 @@ export const RegisterGoogleForm = () => {
 
   if (!userData) return null;
 
-  const { name, email, photoURL } = userData;
+  const { email } = userData;
+  // A Google account may have no display name
+  const name: string = userData.name ?? "";
 
   const defaultValues = {
     name: name.split(" ").slice(1).join(" ") || "",
@@ -34,20 +37,25 @@ export const RegisterGoogleForm = () => {
     email: email,
     password: "",
     confirmPassword: "",
-    photoURL: photoURL,
   };
 
   const registerSchema = getRegisterSchema(t);
   async function register(values: z.infer<typeof registerSchema>) {
     try {
       setLoading(true);
-      const response = await axiosConfig.post("/auth/register/", values);
+      const idToken = await getGoogleIdToken();
+      if (!idToken) {
+        toast.error(t("server.auth.errors.google_invalid"));
+        navigate("/login", { replace: true });
+        return;
+      }
+      const response = await axiosConfig.post("/auth/register", { ...values, idToken });
       toast.success(t(response.data.message));
-      setAuthUser(response.data.user);
       localStorage.setItem("accessToken", response.data.accessToken);
+      setAuthUser(response.data.user);
       navigate("/");
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }

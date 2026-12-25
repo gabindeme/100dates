@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction, RequestHandler } from "express";
+import { Request, Response, NextFunction } from "express";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { User } from "../models/userModel.js";
 import { createLog } from "../controllers/logController.js";
@@ -37,6 +37,7 @@ export const verifyToken = ({ role }: VerifyTokenOptions = {}) => {
       }
 
       req.userId = new mongoose.Types.ObjectId(decoded.id);
+      req.userRole = user.role;
 
       if (role && user.role !== role) {
         await createLog({

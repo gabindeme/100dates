@@ -7,11 +7,9 @@ import { logRouter } from "./logsRoutes.js";
 import { uploadRouter } from "./uploadRoutes.js";
 import { datesRouter } from "./datesRoutes.js";
 import { categoryRouter } from "./categoryRoutes.js";
+import { coupleRouter } from "./coupleRoutes.js";
 
-import path from "path";
-import { fileURLToPath } from "url";
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { getFile } from "../controllers/fileController.js";
 
 export const router: Router = express.Router();
 
@@ -22,10 +20,11 @@ router.use("/api/logs", logRouter); // Logging routes
 router.use("/api/config", configRouter); // Config routes
 router.use("/api/dates", datesRouter); // Dates routes
 router.use("/api/categories", categoryRouter); // Categories routes
+router.use("/api/couple", coupleRouter); // Link between two partners
 
 // // UPLOADS routes
 router.use("/api/uploads", uploadRouter); // File upload routes
-router.use("/uploads", express.static(path.join(__dirname, "../../uploads"))); // Serve uploaded files
+router.get("/uploads/:folder/:filename", getFile); // Serve uploaded files
 
 /**
  * @route GET /api/ping

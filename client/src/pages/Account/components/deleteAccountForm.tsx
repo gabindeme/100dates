@@ -39,11 +39,12 @@ export const DeleteAccountForm = ({ setOpen }: DeleteAccountProps) => {
       setLoading(true);
       const response = await axiosConfig.delete(`/users/delete/account`, { data: valuesToSend });
       toast.success(t(response.data.message));
+      localStorage.removeItem("accessToken");
       setAuthUser(null);
       navigate("/login");
       deleteAccountForm.reset();
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }

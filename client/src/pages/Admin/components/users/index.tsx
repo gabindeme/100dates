@@ -25,7 +25,7 @@ export const Users = () => {
       setUsers(response.data.users);
       setUserCount(response.data.count);
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }
@@ -47,6 +47,7 @@ export const Users = () => {
         setSelectedUser(users.find((user) => user._id === data));
         setAction("delete");
         setOpenDialog(true);
+        break;
       default:
         break;
     }

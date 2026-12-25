@@ -1,132 +1,94 @@
-import { describe, it, expect, vi, vitest } from "vitest";
-import "dotenv/config";
+import mongoose from "mongoose";
 import request from "supertest";
-import fs from "fs";
+import sharp from "sharp";
+import { describe, expect, it, vi } from "vitest";
+import { app } from "../../../src/app.js";
 import { User } from "../../../src/models/userModel.js";
 import { generateAccessToken } from "../../../src/utils/generateAccessToken.js";
-import { app } from "../../../src/app.js";
-import { adminUser, pathAvatarOldTest, userAdminWithAvatar } from "../../fixtures/index.js";
-import path from "path";
-import mongoose from "mongoose";
-import { IUser } from "../../../src/interfaces/IUser.js";
+import { adminUser, oldAvatarExists, pngImage, regularUser, userAdminWithAvatar, writeOldAvatar } from "../../fixtures/index.js";
 
-describe("Tests uploads files", () => {
+const upload = (id: unknown, by: { _id: mongoose.Types.ObjectId }) =>
+  request(app)
+    .post(`/api/uploads/avatar/${id}`)
+    .set("Authorization", `Bearer ${generateAccessToken(by._id)}`);
+
+describe("POST /api/uploads/avatar/:id", () => {
   it("should return an error if no file is provided", async () => {
-    const user: IUser = await User.create(adminUser);
+    const user = await User.create(adminUser);
+    const response = await upload(user._id, user);
 
-    const response = await request(app)
-      .post(`/api/uploads/avatar/${user._id}`)
-      .set("Authorization", `Bearer ${generateAccessToken(user._id)}`);
-
-    expect(response.body.error).toBe("server.upload.errors.no_file");
     expect(response.statusCode).toBe(400);
+    expect(response.body.error).toBe("server.upload.errors.no_file");
   });
 
   it("should return an error if no user is found", async () => {
-    const user: IUser = await User.create(adminUser);
+    const user = await User.create(adminUser);
+    const response = await upload(new mongoose.Types.ObjectId(), user);
 
-    const response = await request(app)
-      .post(`/api/uploads/avatar/${new mongoose.Types.ObjectId()}`) // ID invalide
-      .set("Authorization", `Bearer ${generateAccessToken(user._id)}`);
-
-    expect(response.body.error).toBe("server.global.errors.no_such_user");
     expect(response.statusCode).toBe(400);
+    expect(response.body.error).toBe("server.global.errors.no_such_user");
   });
 
-  it("should send an error if the file type isn't allowed", async () => {
-    const user: IUser = await User.create(adminUser);
+  it("should not let a user change the avatar of another account", async () => {
+    const admin = await User.create(adminUser);
+    const user = await User.create(regularUser);
+    const response = await upload(admin._id, user).attach("avatar", pngImage, "avatar.png");
 
-    const path = "./tests/src/controllers/hello-world.txt";
-    fs.writeFileSync(path, "Hello, world!");
+    expect(response.statusCode).toBe(403);
+    expect((await User.findById(admin._id))?.avatar).toBe("");
+  });
 
-    const response = await request(app)
-      .post(`/api/uploads/avatar/${user._id}`)
-      .set("Authorization", `Bearer ${generateAccessToken(user._id)}`)
-      .attach("avatar", path, "hello-world.txt");
+  it.each([
+    ["a text file", Buffer.from("Hello, world!"), "hello.txt", "text/plain"],
+    ["an SVG", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'), "a.svg", "image/svg+xml"],
+    ["an SVG disguised as a PNG", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'), "a.png", "image/png"],
+  ])("should refuse %s", async (_name, content, filename, contentType) => {
+    const user = await User.create(regularUser);
+    const response = await upload(user._id, user).attach("avatar", content, { filename, contentType });
 
-    expect(response.body.error).toBe("server.upload.errors.invalid_file_type");
     expect(response.statusCode).toBe(400);
+    expect(response.body.error).toBe("server.upload.errors.invalid_file_type");
+  });
 
-    if (fs.existsSync(path)) {
-      fs.unlinkSync(path);
-    }
+  it("should return a JSON error if the file is too large", async () => {
+    const user = await User.create(regularUser);
+    const response = await upload(user._id, user).attach("avatar", Buffer.alloc(4 * 1024 * 1024), "avatar.png");
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.error).toBe("server.upload.errors.limit");
+  });
+
+  it("should store the avatar as WebP and delete the old one", async () => {
+    await writeOldAvatar();
+    const user = await User.create(userAdminWithAvatar);
+    const response = await upload(user._id, user).attach("avatar", pngImage, "../../evil.png");
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.message).toBe("server.upload.messages.avatar_success");
+    expect(await oldAvatarExists()).toBe(false);
+
+    const { avatar } = response.body.user;
+    expect(avatar).toMatch(/\/uploads\/avatars\/avatar_[\w-]+\.webp$/);
+    const served = await request(app).get(new URL(avatar).pathname);
+    expect(served.status).toBe(200);
+    expect(served.headers["content-type"]).toBe("image/webp");
+    expect(await sharp(served.body).metadata()).toMatchObject({ format: "webp", width: 20, height: 10 });
+    expect(served.headers["cross-origin-resource-policy"]).toBe("cross-origin");
+  });
+
+  it("should keep the old avatar when the new one is refused", async () => {
+    await writeOldAvatar();
+    const user = await User.create(userAdminWithAvatar);
+    await upload(user._id, user).attach("avatar", Buffer.from("nope"), "avatar.png");
+    expect(await oldAvatarExists()).toBe(true);
   });
 
   it("should return a 500 error if there is a server problem", async () => {
-    const user: IUser = await User.create(userAdminWithAvatar);
+    const user = await User.create(adminUser);
+    vi.spyOn(User, "findById").mockRejectedValueOnce(new Error("Test error"));
+    const response = await upload(user._id, user);
 
-    vitest.spyOn(User, "findById").mockRejectedValueOnce(new Error("Test error"));
-
-    const response = await request(app)
-      .post(`/api/uploads/avatar/${user._id}`)
-      .set("Authorization", `Bearer ${generateAccessToken(user._id)}`);
-
-    expect(response.body.error).toBe("Test error");
     expect(response.statusCode).toBe(500);
-  });
-
-  it("should delete old profilePic if there is one and update the current", async () => {
-    // Construire le chemin local attendu de l'ancien avatar
-    const oldAvatarFileName = "old-avatar.png";
-    const oldAvatarPath = path.join(process.cwd(), "uploads", "users", "avatars", oldAvatarFileName);
-
-    // Crée le fichier ancien avatar s'il n'existe pas
-    if (!fs.existsSync(oldAvatarPath)) {
-      fs.writeFileSync(oldAvatarPath, "fake old avatar content");
-    }
-
-    // Crée user avec avatar URL qui pointe vers ce fichier
-    const userWithAvatar = {
-      ...userAdminWithAvatar,
-      avatar: `http://localhost:3000/uploads/users/avatars/${oldAvatarFileName}`,
-    };
-
-    const user: IUser = await User.create(userWithAvatar);
-
-    // Nouveau fichier avatar à uploader
-    const pathNewAvatar = "./tests/src/controllers/hello-world.png";
-    fs.writeFileSync(pathNewAvatar, "Hello, world!");
-
-    // Appel à ta route upload
-    const response = await request(app)
-      .post(`/api/uploads/avatar/${user._id}`)
-      .set("Authorization", `Bearer ${generateAccessToken(user._id)}`)
-      .attach("avatar", pathNewAvatar, "hello-world.png");
-
-    // Check que l'ancien avatar a bien été supprimé
-    expect(fs.existsSync(oldAvatarPath)).toBe(false);
-
-    // Check que le nouveau avatar existe (le fichier que tu as uploadé)
-    expect(fs.existsSync(pathNewAvatar)).toBe(true);
-
-    expect(response.body.message).toBe("server.upload.messages.avatar_success");
-    expect(response.statusCode).toBe(200);
-
-    // Nettoyage du nouveau fichier
-    if (fs.existsSync(pathNewAvatar)) {
-      fs.unlinkSync(pathNewAvatar);
-    }
-  });
-
-  it("should return an error if the file is too large", async () => {
-    const user: IUser = await User.create(userAdminWithAvatar);
-
-    const pathNewAvatar = "./tests/src/controllers/hello-world.png";
-    const fileSizeInBytes = 10 * 1024 * 1024;
-    const data = "A".repeat(fileSizeInBytes); // Répéter "A" jusqu'à atteindre la taille du fichier
-    fs.writeFileSync(pathNewAvatar, data);
-
-    const response = await request(app)
-      .post(`/api/uploads/avatar/${user._id}`)
-      .set("Authorization", `Bearer ${generateAccessToken(user._id)}`)
-      .attach("avatar", pathNewAvatar, "hello-world.png");
-
-    expect(response.statusCode).toBe(400);
-    expect(response.body.error).toBe(`server.upload.errors.limit`);
-
-    // Nettoyage des fichiers temporaires
-    if (fs.existsSync(pathNewAvatar)) {
-      fs.unlinkSync(pathNewAvatar);
-    }
+    expect(response.body.error).toBe("Test error");
   });
 });

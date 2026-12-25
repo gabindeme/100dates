@@ -53,7 +53,7 @@ export const ImageUploader = ({ dateId, images, onImagesChange }: ImageUploaderP
 
         setDeleting(imageUrl);
         try {
-            const response = await axiosConfig.delete(`/dates/${dateId}/images/${filename}`);
+            const response = await axiosConfig.delete(`/dates/${dateId}/images/${encodeURIComponent(filename)}`);
             onImagesChange(response.data.images);
             toast.success(t("dates.images.delete_success"));
         } catch (error: any) {

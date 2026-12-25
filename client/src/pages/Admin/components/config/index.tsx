@@ -52,7 +52,7 @@ export const Config = () => {
       form.reset({ ...configValues, ...config });
       toast.success(t(`server.admin.messages.${response.data.message}`));
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     }
   };
 

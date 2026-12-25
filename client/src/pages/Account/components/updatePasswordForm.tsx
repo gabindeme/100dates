@@ -40,7 +40,7 @@ export const UpdatePasswordForm = ({ setOpen }: UpdatePasswordProps) => {
       setOpen(false);
       updatePasswordForm.reset();
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }

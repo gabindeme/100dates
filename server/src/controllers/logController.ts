@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import mongoose from "mongoose";
 import { Log } from "../models/logModel.js";
+import { getPagination } from "../utils/getPagination.js";
 import { logLevels } from "../utils/enums/logLevels.js";
 
 /**
@@ -9,15 +10,14 @@ import { logLevels } from "../utils/enums/logLevels.js";
  * @returns {Object} JSON response with logs or error message.
  */
 export const getLogs = async (req: Request, res: Response): Promise<void> => {
-  const size = parseInt(req.query.size as string);
-  const page = parseInt(req.query.page as string);
+  const { skip, limit } = getPagination(req.query);
 
   try {
     const logs = await Log.find({})
       .sort({ createdAt: -1 })
       .populate("user")
-      .skip(page * size)
-      .limit(size);
+      .skip(skip)
+      .limit(limit);
 
     const count = await Log.countDocuments();
 

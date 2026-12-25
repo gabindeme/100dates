@@ -1,10 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { DateInterface } from "@/interfaces/Dates";
 import { CategoryInterface } from "@/interfaces/Category";
 import { axiosConfig } from "@/config/axiosConfig";
+import { fetchAllDates, fetchDatesPage } from "@/lib/dates";
 import { toast } from "sonner";
 import { DateCard } from "@/components/customs/DateCard";
+import { StarterChoice } from "@/components/customs/StarterChoice";
 import { FilterBar } from "@/components/customs/FilterBar";
 import { DateForm } from "@/components/customs/DateForm";
 import { CompletionDialog } from "@/components/customs/CompletionDialog";
@@ -14,7 +17,9 @@ import { Plus, Settings } from "lucide-react";
 
 export const DateIdeas = () => {
     const { t } = useTranslation();
-    const [allDates, setAllDates] = useState<DateInterface[]>([]);
+    const [dates, setDates] = useState<DateInterface[]>([]);
+    // null until the server has answered, so as not to take a failure for an empty list
+    const [total, setTotal] = useState<number | null>(null);
     const [categories, setCategories] = useState<CategoryInterface[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -24,10 +29,14 @@ export const DateIdeas = () => {
     const [sortBy, setSortBy] = useState("title"); // Default to alphabetical
     const [sortOrder, setSortOrder] = useState("asc");
     const [searchQuery, setSearchQuery] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [pageSize, setPageSize] = useState("25");
 
     // Dialogs
-    const [formOpen, setFormOpen] = useState(false);
+    // The home page can ask to open the form
+    const location = useLocation();
+    const navigate = useNavigate();
+    const [formOpen, setFormOpen] = useState(location.state?.create === true);
     const [completionOpen, setCompletionOpen] = useState(false);
     const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
     const [selectedDate, setSelectedDate] = useState<DateInterface | null>(null);
@@ -41,68 +50,42 @@ export const DateIdeas = () => {
         }
     };
 
+    // Answers can arrive out of order when the filters change quickly: only the last request counts
+    const lastRequest = useRef(0);
+
     const fetchDates = useCallback(async () => {
-        setLoading(true);
+        const request = ++lastRequest.current;
+        const query = {
+            search: debouncedSearch,
+            category: selectedCategory,
+            done: selectedStatus,
+            sortBy,
+            sortOrder,
+        };
+
         try {
-            const response = await axiosConfig.get("/dates?page=0&size=500");
-            setAllDates(response.data.dates);
+            const result = pageSize === "all" ? await fetchAllDates(query) : await fetchDatesPage(query, Number(pageSize));
+            if (request !== lastRequest.current) return;
+            setDates(result.dates);
+            setTotal(result.total);
         } catch (error: any) {
+            if (request !== lastRequest.current) return;
             toast.error(t(error.response?.data?.error || "errors.fetch_failed"));
         } finally {
             setLoading(false);
         }
-    }, [t]);
+    }, [t, debouncedSearch, selectedCategory, selectedStatus, sortBy, sortOrder, pageSize]);
 
-    // Client-side filtering, sorting, and pagination
-    const filteredDates = useMemo(() => {
-        let result = [...allDates];
-
-        // Search filter
-        if (searchQuery.trim()) {
-            const query = searchQuery.toLowerCase();
-            result = result.filter(d =>
-                d.title.toLowerCase().includes(query) ||
-                d.notes?.toLowerCase().includes(query) ||
-                d.category.toLowerCase().includes(query)
-            );
-        }
-
-        // Category filter
-        if (selectedCategory !== "all") {
-            result = result.filter(d => d.category === selectedCategory);
-        }
-
-        // Status filter
-        if (selectedStatus !== "all") {
-            result = result.filter(d => d.done === (selectedStatus === "true"));
-        }
-
-        // Sorting
-        result.sort((a, b) => {
-            let comparison = 0;
-            if (sortBy === "title") {
-                comparison = a.title.localeCompare(b.title);
-            } else if (sortBy === "createdAt") {
-                comparison = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-            } else if (sortBy === "date_realised") {
-                const dateA = a.date_realised ? new Date(a.date_realised).getTime() : 0;
-                const dateB = b.date_realised ? new Date(b.date_realised).getTime() : 0;
-                comparison = dateA - dateB;
-            }
-            return sortOrder === "asc" ? comparison : -comparison;
-        });
-
-        // Pagination
-        if (pageSize !== "all") {
-            const limit = parseInt(pageSize);
-            result = result.slice(0, limit);
-        }
-
-        return result;
-    }, [allDates, searchQuery, selectedCategory, selectedStatus, sortBy, sortOrder, pageSize]);
+    useEffect(() => {
+        const timeout = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+        return () => clearTimeout(timeout);
+    }, [searchQuery]);
 
     useEffect(() => {
         fetchCategories();
+        // Forget the request, or reloading the page would open the form again
+        if (location.state?.create) navigate(".", { replace: true, state: null });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
@@ -197,7 +180,7 @@ export const DateIdeas = () => {
         }
     };
 
-    if (loading && allDates.length === 0) {
+    if (loading) {
         return <div className="flex justify-center p-8">{t("common.loading")}</div>;
     }
 
@@ -209,7 +192,7 @@ export const DateIdeas = () => {
                         {t("pages.dateIdeas.title")}
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        {filteredDates.length} / {allDates.length} {t("dates.filters.results")}
+                        {dates.length} / {total ?? 0} {t("dates.filters.results")}
                     </p>
                 </div>
                 <div className="flex gap-2">
@@ -225,43 +208,49 @@ export const DateIdeas = () => {
                 </div>
             </div>
 
-            <FilterBar
-                categories={categories}
-                selectedCategory={selectedCategory}
-                selectedStatus={selectedStatus}
-                sortBy={sortBy}
-                sortOrder={sortOrder}
-                searchQuery={searchQuery}
-                pageSize={pageSize}
-                onCategoryChange={setSelectedCategory}
-                onStatusChange={setSelectedStatus}
-                onSortChange={handleSortChange}
-                onSearchChange={setSearchQuery}
-                onPageSizeChange={setPageSize}
-            />
-
-            {filteredDates.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground">
-                    <p>{searchQuery ? t("dates.empty.no_results") : t("dates.empty.title")}</p>
-                    {!searchQuery && (
-                        <Button variant="link" onClick={handleCreate}>
-                            {t("dates.empty.action")}
-                        </Button>
-                    )}
-                </div>
+            {total === 0 ? (
+                <StarterChoice onAdded={fetchDates} onStartFromScratch={handleCreate} />
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {filteredDates.map((date) => (
-                        <DateCard
-                            key={date._id}
-                            date={date}
-                            onToggle={handleToggle}
-                            onEdit={handleEdit}
-                            onDelete={handleDelete}
-                            categoryColor={getCategoryColor(date.category)}
-                        />
-                    ))}
-                </div>
+                <>
+                    <FilterBar
+                        categories={categories}
+                        selectedCategory={selectedCategory}
+                        selectedStatus={selectedStatus}
+                        sortBy={sortBy}
+                        sortOrder={sortOrder}
+                        searchQuery={searchQuery}
+                        pageSize={pageSize}
+                        onCategoryChange={setSelectedCategory}
+                        onStatusChange={setSelectedStatus}
+                        onSortChange={handleSortChange}
+                        onSearchChange={setSearchQuery}
+                        onPageSizeChange={setPageSize}
+                    />
+
+                    {dates.length === 0 ? (
+                        <div className="text-center py-12 text-muted-foreground">
+                            <p>{searchQuery ? t("dates.empty.no_results") : t("dates.empty.title")}</p>
+                            {!searchQuery && (
+                                <Button variant="link" onClick={handleCreate}>
+                                    {t("dates.empty.action")}
+                                </Button>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {dates.map((date) => (
+                                <DateCard
+                                    key={date._id}
+                                    date={date}
+                                    onToggle={handleToggle}
+                                    onEdit={handleEdit}
+                                    onDelete={handleDelete}
+                                    categoryColor={getCategoryColor(date.category)}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </>
             )}
 
             <DateForm
@@ -274,7 +263,7 @@ export const DateIdeas = () => {
                 onImagesChange={(images) => {
                     if (selectedDate) {
                         setSelectedDate({ ...selectedDate, images });
-                        setAllDates(prev => prev.map(d =>
+                        setDates(prev => prev.map(d =>
                             d._id === selectedDate._id ? { ...d, images } : d
                         ));
                     }
@@ -292,7 +281,11 @@ export const DateIdeas = () => {
                 open={categoryManagerOpen}
                 onOpenChange={setCategoryManagerOpen}
                 categories={categories}
-                onCategoriesChange={fetchCategories}
+                onCategoriesChange={() => {
+                    fetchCategories();
+                    // Renaming a category also changes the dates that use it
+                    fetchDates();
+                }}
             />
         </div>
     );

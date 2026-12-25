@@ -14,17 +14,13 @@ export const useLogout = () => {
 
   const logout = async () => {
     setLoading(true);
-    try {
-      const response = await axiosConfig.get("/auth/logout");
-      localStorage.removeItem("accessToken");
-      setAuthUser(null);
-      navigate("/login");
-      toast.success(t(response.data.message));
-    } catch (error: any) {
-      toast.error(t(error.response.data.error));
-    } finally {
-      setLoading(false);
-    }
+    // The session only lives in this browser: an expired token or a server error must not keep the user in
+    await axiosConfig.get("/auth/logout").catch(() => {});
+    localStorage.removeItem("accessToken");
+    setAuthUser(null);
+    navigate("/login");
+    toast.success(t("server.auth.messages.logout_success"));
+    setLoading(false);
   };
   return { loading, logout };
 };

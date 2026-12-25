@@ -1,46 +1,63 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { createServer } from "http";
-import { io as clientIO } from "socket.io-client";
-import { app } from "../../../src/app";
+import { createServer, Server } from "http";
+import { AddressInfo } from "net";
+import { io as connect, Socket } from "socket.io-client";
+import { Server as SocketIOServer } from "socket.io";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initSockets } from "../../../src/sockets/socket";
+import { User } from "../../../src/models/userModel";
+import { generateAccessToken } from "../../../src/utils/generateAccessToken";
+import { regularUser } from "../../fixtures/index.js";
 
 describe("Socket Server", () => {
-  let httpServer;
-  let io;
-  let clientSocket;
-  const PORT = 4000;
+  let io: SocketIOServer;
+  let url: string;
+  let clients: Socket[];
+
+  const open = (options: object): Socket => {
+    const client = connect(url, { transports: ["websocket"], forceNew: true, reconnection: false, ...options });
+    clients.push(client);
+    return client;
+  };
+  const next = (client: Socket, event: string) => new Promise<any>((resolve) => client.once(event, resolve));
 
   beforeEach(async () => {
-    httpServer = createServer(app);
+    clients = [];
+    const httpServer: Server = createServer();
     io = initSockets(httpServer);
-
-    await new Promise((resolve) => httpServer.listen(PORT, resolve));
-    console.log(`Test server started on port ${PORT}`);
+    await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+    url = `http://localhost:${(httpServer.address() as AddressInfo).port}`;
   });
 
   afterEach(async () => {
-    if (clientSocket) {
-      clientSocket.disconnect();
-    }
-    io.close();
-    await new Promise((resolve) => httpServer.close(resolve));
+    clients.forEach((client) => client.disconnect());
+    await io.close();
   });
 
-  it("should add user to userSocketMap on connection with userId", async () => {
-    clientSocket = clientIO(`http://localhost:${PORT}`, {
-      transports: ["websocket"], // Force WebSocket
-      query: { userId: "testUserId" },
-    });
+  it("should identify the user from the token and list them online", async () => {
+    const user = await User.create(regularUser);
+    const client = open({ auth: { token: generateAccessToken(user._id) } });
 
-    await new Promise<void>((resolve, reject) => {
-      clientSocket.on("connect", () => {
-        expect(clientSocket.connected).toBe(true);
-        resolve();
-      });
+    expect(await next(client, "getOnlineUsers")).toEqual([user._id.toString()]);
+  });
 
-      clientSocket.on("connect_error", (err) => {
-        reject(err);
-      });
-    });
+  it.each([
+    ["no token", { query: { userId: "someone" } }],
+    ["an invalid token", { auth: { token: "invalid" } }],
+  ])("should refuse a connection with %s", async (_name, options) => {
+    const error = await next(open(options), "connect_error");
+    expect(error.message).toBe("Unauthorized");
+  });
+
+  it("should keep a user online until their last tab is closed", async () => {
+    const user = await User.create(regularUser);
+    const auth = { token: generateAccessToken(user._id) };
+    const first = open({ auth });
+    await next(first, "getOnlineUsers");
+    const second = open({ auth });
+    await next(second, "getOnlineUsers");
+
+    const update = next(second, "getOnlineUsers");
+    first.disconnect();
+    expect(await update).toEqual([user._id.toString()]);
   });
 });

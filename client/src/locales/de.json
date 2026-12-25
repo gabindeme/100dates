@@ -57,7 +57,9 @@
                 "new_password_max": "Das Passwort darf maximal 25 Zeichen lang sein.",
                 "new_password_confirm_min": "Die Bestätigung des neuen Passworts muss mindestens 6 Zeichen lang sein.",
                 "passwords_do_not_match": "Die Passwörter stimmen nicht überein.",
-                "username_no_spaces": "Der Benutzername darf keine Leerzeichen am Anfang, Ende oder in der Mitte enthalten und keine Großbuchstaben haben."
+                "username_no_spaces": "Der Benutzername darf keine Leerzeichen am Anfang, Ende oder in der Mitte enthalten und keine Großbuchstaben haben.",
+                "no_file_selected": "Keine Datei ausgewählt",
+                "invalid_file_type": "Die Datei muss ein Bild sein"
             },
             "account_settings_title": "Kontoeinstellungen",
             "account_settings_description": "Aktualisiere deine persönlichen Informationen und Kontodaten.",
@@ -84,7 +86,22 @@
             "change_password": "Passwort ändern",
             "delete_account": "Konto löschen",
             "deleting_account": "Konto wird gelöscht...",
-            "actions": "Aktionen"
+            "actions": "Aktionen",
+            "partner": {
+                "title": "Partner oder Partnerin",
+                "description": "Lade deinen Partner oder deine Partnerin ein, um dieselben Dates, Erinnerungen und Kategorien zu teilen.",
+                "linked_description": "Ihr teilt dieselben Dates, Erinnerungen und Kategorien.",
+                "invite": "Einladungslink erstellen",
+                "link_label": "Einladungslink",
+                "copy": "Kopieren",
+                "copied": "Link kopiert",
+                "copy_failed": "Kopieren nicht möglich: Markiere den Link, um ihn zu kopieren",
+                "expires": "Schicke diesen Link an deinen Partner oder deine Partnerin. Er gilt einmal, bis zum {{date}}.",
+                "cancel_invitation": "Einladung zurückziehen",
+                "unlink": "Verbindung trennen",
+                "unlink_title": "Verbindung mit {{name}} trennen?",
+                "unlink_description": "Es wird nichts gelöscht: Jeder behält die selbst erstellten Dates samt Fotos und sieht die des anderen nicht mehr."
+            }
         },
         "login": {
             "welcome_back": "Willkommen zurück",
@@ -234,6 +251,15 @@
                     "confirm_text_invalid": "Der Bestätigungstext ist falsch"
                 }
             }
+        },
+        "invitation": {
+            "title": "{{name}} lädt dich ein",
+            "description": "Wenn du annimmst, teilt ihr alle eure Dates, Erinnerungen und Kategorien, auch die bereits vorhandenen. Ihr könnt sie beide bearbeiten und löschen.",
+            "accept": "Einladung annehmen",
+            "decline": "Nicht jetzt",
+            "register": "Konto erstellen",
+            "login": "Ich habe schon ein Konto",
+            "home": "Zur Startseite"
         }
     },
     "components": {
@@ -409,13 +435,25 @@
             "upload_error": "Upload fehlgeschlagen",
             "delete_success": "Foto gelöscht",
             "delete_error": "Löschen fehlgeschlagen"
+        },
+        "starter": {
+            "title": "Womit möchtest du anfangen?",
+            "description": "In beiden Fällen kannst du alle Dates hinzufügen, bearbeiten und löschen.",
+            "ideas_title": "100 fertige Ideen",
+            "ideas_description": "Beginne mit einer bunten Liste (auf Französisch) und lösche, was dir nicht gefällt.",
+            "ideas_action": "Die 100 Ideen hinzufügen",
+            "scratch_title": "Bei null anfangen",
+            "scratch_description": "Schreibe deine eigenen Ideen, eine nach der anderen.",
+            "scratch_action": "Meine erste Idee schreiben"
         }
     },
     "server": {
         "global": {
             "errors": {
                 "missing_fields": "Bitte fülle alle erforderlichen Felder aus.",
-                "no_such_user": "Kein solcher Benutzer gefunden."
+                "no_such_user": "Kein solcher Benutzer gefunden.",
+                "invalid_fields": "Einige Felder sind ungültig.",
+                "internal": "Auf dem Server ist ein Fehler aufgetreten."
             }
         },
         "auth": {
@@ -424,7 +462,10 @@
                 "password_no_match": "Die Passwörter stimmen nicht überein",
                 "email_taken": "Diese E-Mail-Adresse ist bereits vergeben",
                 "username_taken": "Dieser Benutzername ist bereits vergeben",
-                "invalid_credentials": "Ungültige Anmeldedaten"
+                "invalid_credentials": "Ungültige Anmeldedaten",
+                "google_unavailable": "Die Anmeldung mit Google ist nicht verfügbar",
+                "google_invalid": "Deine Google-Sitzung ist ungültig. Bitte melde dich erneut an.",
+                "too_many_attempts": "Zu viele Versuche. Versuche es in einigen Minuten erneut."
             },
             "messages": {
                 "register_success": "Erfolgreich registriert",
@@ -435,11 +476,18 @@
         "upload": {
             "errors": {
                 "no_file": "Keine Datei hochgeladen",
-                "invalid_file_type": "Ungültiger Dateityp. Nur jpg, jpeg, png, gif und svg sind erlaubt",
-                "limit": "Die Dateigröße überschreitet das erlaubte Limit."
+                "invalid_file_type": "Ungültiger Dateityp. Nur jpg-, jpeg-, png-, gif- und webp-Dateien sind erlaubt",
+                "limit": "Die Dateigröße überschreitet das erlaubte Limit.",
+                "no_files": "Es wurde kein Bild gesendet",
+                "max_images": "Höchstens 5 Bilder pro Date",
+                "image_not_found": "Bild nicht gefunden",
+                "storage_full": "Der Speicherplatz für Fotos ist voll: Lösche einige, um neue hinzuzufügen",
+                "not_found": "Bild nicht gefunden"
             },
             "messages": {
-                "avatar_success": "Avatar erfolgreich aktualisiert"
+                "avatar_success": "Avatar erfolgreich aktualisiert",
+                "images_success": "Bilder hinzugefügt",
+                "image_deleted": "Bild gelöscht"
             }
         },
         "users": {
@@ -470,6 +518,48 @@
                 "log_deleted": "Protokoll erfolgreich gelöscht",
                 "logs_cleared": "Alle Protokolle erfolgreich gelöscht"
             }
+        },
+        "categories": {
+            "errors": {
+                "already_exists": "Diese Kategorie existiert bereits",
+                "not_found": "Kategorie nicht gefunden",
+                "cannot_delete_default": "Standardkategorien können nicht gelöscht werden",
+                "cannot_edit_default": "Standardkategorien können nicht bearbeitet werden"
+            },
+            "messages": {
+                "deleted": "Kategorie gelöscht"
+            }
+        },
+        "dates": {
+            "errors": {
+                "not_found": "Date nicht gefunden"
+            },
+            "messages": {
+                "deleted": "Date gelöscht",
+                "starter_added": "Die Ideen wurden deiner Liste hinzugefügt"
+            }
+        },
+        "couple": {
+            "errors": {
+                "invitation_invalid": "Diese Einladung existiert nicht, ist abgelaufen oder wurde bereits verwendet.",
+                "own_invitation": "Das ist deine eigene Einladung: Schicke den Link an deinen Partner oder deine Partnerin.",
+                "already_linked": "Einer von euch ist bereits verbunden. Trennt zuerst die Verbindung auf der Kontoseite.",
+                "not_linked": "Du bist mit niemandem verbunden."
+            },
+            "messages": {
+                "linked": "Ihr teilt jetzt eure Dates!",
+                "unlinked": "Ihr seid nicht mehr verbunden",
+                "invitation_cancelled": "Einladung zurückgezogen"
+            }
         }
+    },
+    "errors": {
+        "network": "Der Server antwortet nicht. Versuche es gleich noch einmal.",
+        "auth_failed": "Die Anmeldung mit Google ist fehlgeschlagen",
+        "fetch_failed": "Die Daten konnten nicht geladen werden",
+        "save_failed": "Speichern fehlgeschlagen",
+        "create_failed": "Erstellen fehlgeschlagen",
+        "update_failed": "Ändern fehlgeschlagen",
+        "delete_failed": "Löschen fehlgeschlagen"
     }
 }

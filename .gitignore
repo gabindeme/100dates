@@ -22,3 +22,4 @@ coverage
 # Specefic files
 dates.md
 dates-import.json
+/dates.json

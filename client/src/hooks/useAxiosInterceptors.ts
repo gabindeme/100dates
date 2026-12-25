@@ -18,7 +18,7 @@ export const useAxiosInterceptor = () => {
         if (error.response && error.response.status === 401) {
           const path = location.pathname;
 
-          if (path !== "/login" && path !== "/register" && path !== "/register/google") {
+          if (path !== "/login" && path !== "/register" && path !== "/register/google" && !path.startsWith("/invite/")) {
             setAuthUser(null);
 
             navigate("/login");

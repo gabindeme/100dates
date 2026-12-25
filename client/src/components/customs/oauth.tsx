@@ -1,6 +1,5 @@
-import { app } from "@/lib/firebase";
+import { signInWithGooglePopup } from "@/lib/googleAuth";
 import { Button } from "../ui/button";
-import { getAuth, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { axiosConfig } from "@/config/axiosConfig";
 import { useNavigate } from "react-router-dom";
 import { useAuthContext } from "@/contexts/authContext";
@@ -16,23 +15,13 @@ export function OAuth({ message }: OauthProps) {
   const { setAuthUser } = useAuthContext();
   const { t } = useTranslation();
 
-  const auth = getAuth(app);
-
   const handleGoogleAuth = async () => {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-
     try {
-      const googleRes = await signInWithPopup(auth, provider);
-
-      const userData = {
-        name: googleRes.user.displayName,
-        email: googleRes.user.email,
-        photoURL: googleRes.user.photoURL,
-      };
+      const googleUser = await signInWithGooglePopup();
+      const idToken = await googleUser.getIdToken();
 
       try {
-        const res = await axiosConfig.post("/auth/login/google", userData);
+        const res = await axiosConfig.post("/auth/login/google", { idToken });
         localStorage.setItem("accessToken", res.data.accessToken);
         toast.success(t(res.data.message));
         setAuthUser(res.data.user);
@@ -40,13 +29,13 @@ export function OAuth({ message }: OauthProps) {
       } catch (err: any) {
         const errorMessage = err?.response?.data?.error;
         if (errorMessage === "User not found, lets register !") {
-          navigate("/register/google", { state: userData });
+          navigate("/register/google", { state: { name: googleUser.displayName, email: googleUser.email } });
         } else {
-          toast.error(t(errorMessage || "auth.error"));
+          toast.error(t(errorMessage || "errors.auth_failed"));
         }
       }
     } catch (err: any) {
-      toast.error(t("auth.error"));
+      toast.error(t("errors.auth_failed"));
     }
   };
 

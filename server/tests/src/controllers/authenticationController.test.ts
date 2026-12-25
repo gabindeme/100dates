@@ -1,8 +1,10 @@
 import { describe, it, expect, vitest, beforeEach, vi } from "vitest";
 import "dotenv/config";
 import request from "supertest";
+import { isGoogleAuthConfigured, verifyGoogleIdToken } from "../../../src/configuration/firebaseConfig.js";
+import { saveAvatarFromUrl } from "../../../src/utils/saveAvatarFromUrl.js";
+import * as avatars from "../../../src/utils/generateRandomAvatar.js";
 import { User } from "../../../src/models/userModel.js";
-import { logout } from "../../../src/controllers/authenticationController.js";
 import { generateAccessToken } from "../../../src/utils/generateAccessToken.js";
 
 //Import server and app
@@ -12,12 +14,29 @@ import {
   badPasswordRegisterUser,
   registerUser,
   regularUser,
-  stablePhotoURL,
+  googlePhotoURL,
   userWithSameEmail,
   userWithSameUsername,
 } from "../../fixtures/index.js";
 import { authTypes } from "../../../src/utils/enums/authTypes.js";
-import { Request, Response } from "express";
+
+vi.mock("../../../src/configuration/firebaseConfig.js", () => ({
+  storageBucket: null,
+  isGoogleAuthConfigured: vi.fn(),
+  verifyGoogleIdToken: vi.fn(),
+}));
+vi.mock("../../../src/utils/saveAvatarFromUrl.js", () => ({ saveAvatarFromUrl: vi.fn() }));
+
+const googleUser = { name: "Google", forename: "User", username: "guser", password: "Abcdef1@", confirmPassword: "Abcdef1@", idToken: "valid" };
+
+beforeEach(() => {
+  vi.mocked(isGoogleAuthConfigured).mockReturnValue(true);
+  vi.mocked(verifyGoogleIdToken).mockImplementation(async (idToken) => {
+    if (idToken !== "valid") throw new Error("Invalid token");
+    return { email: "google@gmail.com", picture: googlePhotoURL };
+  });
+  vi.mocked(saveAvatarFromUrl).mockResolvedValue("https://storage.test/avatar.webp");
+});
 
 describe("POST /api/auth/register", () => {
   it("should return a 201 status, create an account and stock the token into the cookies", async () => {
@@ -26,43 +45,72 @@ describe("POST /api/auth/register", () => {
     expect(response.body.message).toBe("server.auth.messages.register_success");
     expect(response.body.user.auth_type).toBe(authTypes.LOCAL);
     expect(response.body.password).toBe(undefined);
-    expect(response.body.user.avatar).toContain("uploads/users/avatars/avatar_");
+    expect(response.body.user.avatar).toContain("uploads/avatars/avatar_");
   });
 
-  it("should return a 201 status, create an account and stock the token into the cookies with a photoURL", async () => {
+  it("should not let the client choose a Google account or an avatar without a token", async () => {
     const response = await request(app)
       .post("/api/auth/register")
-      .send({
-        ...registerUser,
-        photoURL: stablePhotoURL,
-      });
+      .send({ ...registerUser, photoURL: "https://internal.test/secret", auth_type: "google", role: "admin" });
+
     expect(response.status).toBe(201);
-    expect(response.body.message).toBe("server.auth.messages.register_success");
-    expect(response.body.user.auth_type).toBe(authTypes.GOOGLE);
-    expect(response.body.password).toBe(undefined);
+    expect(response.body.user.auth_type).toBe(authTypes.LOCAL);
+    expect(saveAvatarFromUrl).not.toHaveBeenCalled();
   });
 
-  it("should attach the downloaded avatar to the user if photoURL is valid", async () => {
+  it("should use the email and picture of the verified token for a Google account", async () => {
     const response = await request(app)
       .post("/api/auth/register")
-      .send({
-        ...registerUser,
-        photoURL: stablePhotoURL,
-      });
+      .send({ ...googleUser, email: "victim@gmail.com" });
+
     expect(response.status).toBe(201);
-    expect(response.body.user.avatar).toContain("uploads/users/avatars/avatar_");
-    expect(response.body.user.avatar).toContain(".jpg");
+    expect(response.body.user).toMatchObject({
+      email: "google@gmail.com",
+      auth_type: authTypes.GOOGLE,
+      avatar: "https://storage.test/avatar.webp",
+    });
   });
 
-  it("should log an error if the avatar fails to be downloaded", async () => {
+  it("should refuse a Google account with an invalid token", async () => {
     const response = await request(app)
       .post("/api/auth/register")
-      .send({
-        ...registerUser,
-        photoURL: "invalid-url",
-      });
+      .send({ ...googleUser, idToken: "forged" });
+
+    expect(response.status).toBe(401);
+    expect(await User.countDocuments()).toBe(0);
+  });
+
+  it("should generate an avatar if the Google picture cannot be downloaded", async () => {
+    vi.mocked(saveAvatarFromUrl).mockRejectedValue(new Error("Unreachable"));
+    const response = await request(app).post("/api/auth/register").send(googleUser);
+
     expect(response.status).toBe(201);
-    expect(response.body.message).toBe("server.auth.messages.register_success");
+    expect(response.body.user.avatar).toContain("uploads/avatars/avatar_");
+  });
+
+  it("should still create the account if no avatar can be stored", async () => {
+    vi.spyOn(avatars, "generateRandomAvatar").mockRejectedValue(new Error("Storage is down"));
+    const response = await request(app).post("/api/auth/register").send(registerUser);
+
+    expect(response.status).toBe(201);
+    expect(response.body.accessToken).toBeDefined();
+  });
+
+  it("should make only the first user an admin", async () => {
+    const first = await request(app).post("/api/auth/register").send(registerUser);
+    const second = await request(app).post("/api/auth/register").send(googleUser);
+
+    expect(first.body.user.role).toBe("admin");
+    expect(second.body.user.role).toBe("user");
+  });
+
+  it("should refuse an invalid email", async () => {
+    const response = await request(app)
+      .post("/api/auth/register")
+      .send({ ...registerUser, email: "nope" });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("server.global.errors.invalid_fields");
   });
 
   it("should return a 400 status error because the password isnt strong enough", async () => {
@@ -175,7 +223,8 @@ describe("POST /api/auth/login", () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.error).toBe("server.global.errors.no_such_user");
+    // Same answer as for a wrong password, so that accounts cannot be discovered
+    expect(response.body.error).toBe("server.auth.errors.invalid_credentials");
   });
   it("should return a 400 error status because the password is wrong", async () => {
     const user = new User(regularUser);
@@ -203,45 +252,54 @@ describe("POST /api/auth/login", () => {
   });
 });
 
-describe("GET /api/auth/login/google", () => {
-  it("should return a 201 status, create an account and stock the token into the cookies", async () => {
-    await request(app)
-      .post("/api/auth/register")
-      .send({ ...registerUser, photoURL: stablePhotoURL });
-    const response = await request(app).post("/api/auth/login/google").send({
-      email: "user@gmail.com",
-    });
+describe("POST /api/auth/login/google", () => {
+  const login = (body: object) => request(app).post("/api/auth/login/google").send(body);
+
+  it("should sign in the user the token belongs to", async () => {
+    await User.create({ ...regularUser, email: "google@gmail.com" });
+    const response = await login({ idToken: "valid" });
 
     expect(response.status).toBe(201);
     expect(response.body.message).toBe("server.auth.messages.login_success");
-    expect(response.body.password).toBe(undefined);
+    expect(response.body.user.email).toBe("google@gmail.com");
+    expect(response.body.user.password).toBe(undefined);
   });
 
-  it("should return a 404 error status because the user does not exist", async () => {
-    await request(app)
-      .post("/api/auth/register")
-      .send({ ...registerUser, photoURL: stablePhotoURL });
-    const response = await request(app).post("/api/auth/login/google").send({
-      email: "inconnu@gmail.com",
-    });
+  it("should not accept an email instead of a token", async () => {
+    await User.create(regularUser);
+    const response = await login({ email: regularUser.email });
+
+    expect(response.status).toBe(422);
+    expect(response.body.accessToken).toBe(undefined);
+  });
+
+  it("should ignore an email sent next to a valid token", async () => {
+    await User.create(regularUser);
+    const response = await login({ idToken: "valid", email: regularUser.email });
+
     expect(response.status).toBe(404);
     expect(response.body.error).toBe("User not found, lets register !");
   });
 
-  it("should return a 422 error status because the email is missing", async () => {
-    const response = await request(app).post("/api/auth/login/google").send({});
-    expect(response.status).toBe(422);
-    expect(response.body.error).toBe("server.global.errors.missing_fields");
+  it("should refuse an invalid token", async () => {
+    const response = await login({ idToken: "forged" });
+
+    expect(response.status).toBe(401);
+    expect(response.body.error).toBe("server.auth.errors.google_invalid");
+  });
+
+  it("should return a 503 status when Firebase is not configured", async () => {
+    vi.mocked(isGoogleAuthConfigured).mockReturnValue(false);
+    const response = await login({ idToken: "valid" });
+
+    expect(response.status).toBe(503);
   });
 
   it("should return a 500 error status because of an internal error", async () => {
     vitest.spyOn(User, "findOne").mockImplementationOnce(() => {
       throw new Error("Test error");
     });
-
-    const response = await request(app).post("/api/auth/login/google").send({
-      email: "user@gmail.com",
-    });
+    const response = await login({ idToken: "valid" });
 
     expect(response.status).toBe(500);
     expect(response.body.error).toBe("Test error");

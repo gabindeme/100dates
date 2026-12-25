@@ -19,7 +19,6 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 export function NavUser({ user }: { user: UserInterface | null }) {
-  if (!user) return null;
   const [isDropdownOpen, setDropdownOpen] = useState(false);
   const { logout, loading } = useLogout();
   const { isMobile } = useSidebar();
@@ -39,6 +38,8 @@ export function NavUser({ user }: { user: UserInterface | null }) {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+
+  if (!user) return null;
 
   return (
     <SidebarMenu>

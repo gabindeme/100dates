@@ -220,14 +220,16 @@ export const CategoryManager = ({ open, onOpenChange, categories, onCategoriesCh
                                             {t("categories.manage.default")}
                                         </span>
                                     )}
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-9 w-9"
-                                        onClick={() => startEdit(cat)}
-                                    >
-                                        <Pencil className="h-4 w-4" />
-                                    </Button>
+                                    {!cat.isDefault && (
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-9 w-9"
+                                            onClick={() => startEdit(cat)}
+                                        >
+                                            <Pencil className="h-4 w-4" />
+                                        </Button>
+                                    )}
                                     {!cat.isDefault && (
                                         <Button
                                             variant="ghost"

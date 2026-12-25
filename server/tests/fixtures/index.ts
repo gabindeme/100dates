@@ -1,7 +1,8 @@
 import mongoose from "mongoose";
 import { logLevels } from "../../src/utils/enums/logLevels";
-import fs from "fs";
 import bcrypt from "bcryptjs";
+import sharp from "sharp";
+import { StoredFile } from "../../src/models/storedFileModel";
 
 export const basicLog = {
   message: "Log message",
@@ -51,8 +52,16 @@ export const regularUser = {
   password: "Abcdef1@",
 };
 
-export const pathAvatarOldTest = "./uploads/users/avatars/_test_hello-world.png";
-fs.writeFileSync(pathAvatarOldTest, "Hello, world!");
+const oldAvatarPath = "avatars/_test_old-avatar.png";
+const oldAvatarUrl = `http://localhost:3000/uploads/${oldAvatarPath}`;
+
+export const writeOldAvatar = () =>
+  StoredFile.create({ path: oldAvatarPath, contentType: "image/png", size: 10, data: Buffer.from("old avatar") });
+export const oldAvatarExists = async () => (await StoredFile.exists({ path: oldAvatarPath })) !== null;
+
+export const pngImage = await sharp({ create: { width: 20, height: 10, channels: 3, background: "#ec4899" } })
+  .png()
+  .toBuffer();
 
 export const userAdminWithAvatar = {
   username: "test",
@@ -61,7 +70,7 @@ export const userAdminWithAvatar = {
   role: "admin",
   name: "test",
   forename: "test",
-  avatar: pathAvatarOldTest,
+  avatar: oldAvatarUrl,
 };
 
 export const userWithAvatarAndHashPassword = {
@@ -70,7 +79,7 @@ export const userWithAvatarAndHashPassword = {
   password: await bcrypt.hash("Abcdef1@", 10),
   name: "test",
   forename: "Test",
-  avatar: pathAvatarOldTest,
+  avatar: oldAvatarUrl,
 };
 
 export const userWithHashPassword = {
@@ -108,4 +117,4 @@ export const badConfirmPasswordRegisterUser = {
   confirmPassword: "Abcdef1@f",
 };
 
-export const stablePhotoURL = "https://raw.githubusercontent.com/github/explore/main/topics/javascript/javascript.png";
+export const googlePhotoURL = "https://lh3.googleusercontent.com/a/photo=s96-c";

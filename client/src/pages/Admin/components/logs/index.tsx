@@ -19,7 +19,7 @@ export const Logs = () => {
       setLogs(response.data.logs);
       setLogCount(response.data.count);
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }
@@ -31,7 +31,7 @@ export const Logs = () => {
       toast.success(t(response.data.message));
       fetchAllLogs();
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     }
   }
 
@@ -41,14 +41,15 @@ export const Logs = () => {
       toast.success(t(response.data.message));
       fetchAllLogs();
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     }
   }
 
-  function callback(action: string, data: any) {
+  function callback(action: string) {
     switch (action) {
       case "deleteAll":
         deleteAllLogs();
+        break;
       default:
         break;
     }

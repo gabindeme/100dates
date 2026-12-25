@@ -1,53 +1,53 @@
 import https from "https";
 import mongoose from "mongoose";
-import { uploadToFirebase } from "../configuration/firebaseConfig.js";
+import { Constants } from "../constants/constants.js";
+import { saveImage } from "./processImage.js";
+
+const isGooglePhotoUrl = (url: URL): boolean => url.protocol === "https:" && url.hostname.endsWith(".googleusercontent.com");
+
+const download = (url: URL): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    const request = https.get(url, { timeout: 5000 }, (response) => {
+      if (response.statusCode !== 200) {
+        response.resume();
+        reject(new Error(`Failed to get image, status code: ${response.statusCode}`));
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      let size = 0;
+
+      response.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > Constants.AVATAR_MAX_SIZE) {
+          response.destroy();
+          reject(new Error("Image is too large"));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => resolve(Buffer.concat(chunks)));
+      response.on("error", reject);
+    });
+
+    request.on("timeout", () => request.destroy(new Error("Image download timed out")));
+    request.on("error", reject);
+  });
 
 /**
- * Downloads an image from a given URL and uploads it to Firebase Storage.
- * @param photoURL - The URL of the image to download.
- * @param userId - The ID of the user, used to create a unique filename.
- * @param extension - File extension/type, defaults to 'jpg'.
- * @returns Promise resolving to the Firebase Storage URL of the saved image.
+ * Copies a Google profile picture into our storage.
+ * Only Google's image servers are allowed, so that the server cannot be made to call arbitrary addresses.
+ * @returns The public URL of the saved avatar.
  */
-export const saveAvatarFromUrl = (photoURL: string, userId: mongoose.Types.ObjectId, extension: string = "jpg"): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    try {
-      new URL(photoURL);
-    } catch {
-      return reject(new Error("Invalid URL"));
-    }
+export const saveAvatarFromUrl = async (photoURL: string, userId: mongoose.Types.ObjectId): Promise<string> => {
+  if (!URL.canParse(photoURL)) {
+    throw new Error("Invalid URL");
+  }
 
-    https
-      .get(photoURL, (response) => {
-        if (response.statusCode !== 200) {
-          return reject(new Error(`Failed to get image, status code: ${response.statusCode}`));
-        }
+  const url = new URL(photoURL);
+  if (!isGooglePhotoUrl(url)) {
+    throw new Error("Avatar host is not allowed");
+  }
 
-        const chunks: Buffer[] = [];
-
-        response.on("data", (chunk: Buffer) => {
-          chunks.push(chunk);
-        });
-
-        response.on("end", async () => {
-          try {
-            const buffer = Buffer.concat(chunks);
-            const filename = `avatar_${userId.toString()}_${Date.now()}.${extension}`;
-            const mimetype = extension === "png" ? "image/png" : "image/jpeg";
-
-            const avatarUrl = await uploadToFirebase(buffer, filename, mimetype, "avatars");
-            resolve(avatarUrl);
-          } catch (err) {
-            reject(err);
-          }
-        });
-
-        response.on("error", (err) => {
-          reject(err);
-        });
-      })
-      .on("error", (err) => {
-        reject(err);
-      });
-  });
+  return saveImage(await download(url), `avatar_${userId}`, "avatars");
 };

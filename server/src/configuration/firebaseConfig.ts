@@ -1,101 +1,63 @@
-import admin from "firebase-admin";
-
-// Initialize Firebase Admin SDK
-// This uses environment variables for the service account credentials
-const initializeFirebase = () => {
-    // Check if all required environment variables are present
-    if (
-        !process.env.FIREBASE_PROJECT_ID ||
-        !process.env.FIREBASE_CLIENT_EMAIL ||
-        !process.env.FIREBASE_PRIVATE_KEY ||
-        !process.env.FIREBASE_STORAGE_BUCKET
-    ) {
-        console.warn(
-            "Firebase Storage not configured. Image uploads will fail. Please set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY, and FIREBASE_STORAGE_BUCKET environment variables."
-        );
-        return null;
-    }
-
-    // Check if already initialized
-    if (admin.apps.length === 0) {
-        admin.initializeApp({
-            credential: admin.credential.cert({
-                projectId: process.env.FIREBASE_PROJECT_ID,
-                clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-                // The private key needs to have \n replaced with actual newlines
-                privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
-            }),
-            storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
-        });
-    }
-
-    return admin.storage().bucket();
-};
-
-export const storageBucket = initializeFirebase();
+import { App, cert, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getStorage } from "firebase-admin/storage";
 
 /**
- * Uploads a file buffer to Firebase Storage
- * @param buffer - The file buffer to upload
- * @param filename - The filename to use in storage
- * @param mimetype - The MIME type of the file
- * @param folder - The folder path in Firebase Storage (e.g., "dates" or "avatars")
- * @returns The public URL of the uploaded file
+ * Initializes the Firebase Admin SDK from the FIREBASE_* environment variables.
+ * Firebase is optional: without it, files are stored in the database and Google sign-in is disabled.
  */
-export const uploadToFirebase = async (
-    buffer: Buffer,
-    filename: string,
-    mimetype: string,
-    folder: string
-): Promise<string> => {
-    if (!storageBucket) {
-        throw new Error("Firebase Storage is not configured");
-    }
+const initializeFirebase = (): App | null => {
+  const { FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY, FIREBASE_STORAGE_BUCKET } = process.env;
 
-    const filePath = `${folder}/${filename}`;
-    const file = storageBucket.file(filePath);
+  if (!FIREBASE_PROJECT_ID) {
+    return null;
+  }
 
-    await file.save(buffer, {
-        metadata: {
-            contentType: mimetype,
-        },
-    });
+  // Google sign-in only needs the id of the project: its tokens are checked against public certificates.
+  // The secret key is for Firebase Storage.
+  if (!FIREBASE_CLIENT_EMAIL || !FIREBASE_PRIVATE_KEY) {
+    return getApps()[0] ?? initializeApp({ projectId: FIREBASE_PROJECT_ID });
+  }
 
-    // Make the file publicly accessible
-    await file.makePublic();
-
-    // Return the public URL
-    return `https://storage.googleapis.com/${process.env.FIREBASE_STORAGE_BUCKET}/${filePath}`;
+  return (
+    getApps()[0] ??
+    initializeApp({
+      credential: cert({
+        projectId: FIREBASE_PROJECT_ID,
+        clientEmail: FIREBASE_CLIENT_EMAIL,
+        // Hosting dashboards usually store the key on one line, with escaped newlines
+        privateKey: FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
+      }),
+      storageBucket: FIREBASE_STORAGE_BUCKET,
+    })
+  );
 };
 
+const firebaseApp = initializeFirebase();
+
+export const isGoogleAuthConfigured = (): boolean => firebaseApp !== null;
+
+export const storageBucket = firebaseApp?.options.storageBucket ? getStorage(firebaseApp).bucket() : null;
+
+export interface GoogleIdentity {
+  email: string;
+  picture?: string;
+}
+
 /**
- * Deletes a file from Firebase Storage
- * @param fileUrl - The full URL or path of the file to delete
+ * Verifies a Firebase ID token and returns the identity it proves.
+ * This is the only trustworthy source for a Google user's email: never read it from the request body.
+ * @throws If the token is invalid, expired, or does not carry an email verified by Google.
  */
-export const deleteFromFirebase = async (fileUrl: string): Promise<void> => {
-    if (!storageBucket) {
-        throw new Error("Firebase Storage is not configured");
-    }
+export const verifyGoogleIdToken = async (idToken: string): Promise<GoogleIdentity> => {
+  if (!firebaseApp) {
+    throw new Error("Firebase is not configured");
+  }
 
-    // Extract the file path from the URL
-    // URL format: https://storage.googleapis.com/bucket-name/folder/filename
-    const bucketName = process.env.FIREBASE_STORAGE_BUCKET;
-    const urlPrefix = `https://storage.googleapis.com/${bucketName}/`;
+  const decoded = await getAuth(firebaseApp).verifyIdToken(idToken);
+  if (!decoded.email || !decoded.email_verified || decoded.firebase?.sign_in_provider !== "google.com") {
+    throw new Error("The token does not carry a verified Google email");
+  }
 
-    let filePath: string;
-    if (fileUrl.startsWith(urlPrefix)) {
-        filePath = fileUrl.replace(urlPrefix, "");
-    } else {
-        // If it's just a path, use it directly
-        filePath = fileUrl;
-    }
-
-    try {
-        await storageBucket.file(filePath).delete();
-    } catch (error: any) {
-        // Ignore "not found" errors - the file may have already been deleted
-        if (error.code !== 404) {
-            throw error;
-        }
-    }
+  return { email: decoded.email.toLowerCase(), picture: decoded.picture };
 };

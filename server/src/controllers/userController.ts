@@ -5,10 +5,23 @@ import { userRoles } from "../utils/enums/userRoles.js";
 import { createLog } from "./logController.js";
 import { generateRandomPassword } from "../utils/generateRandomPassword.js";
 import { authTypes } from "../utils/enums/authTypes.js";
-import { generateRandomAvatar } from "../utils/generateRandomAvatar.js";
+import { assignAvatar } from "../utils/assignAvatar.js";
+import { getPagination } from "../utils/getPagination.js";
 import { logLevels } from "../utils/enums/logLevels.js";
 import { Constants } from "../constants/constants.js";
-import { deleteFromFirebase } from "../configuration/firebaseConfig.js";
+import { deleteFileQuietly } from "../storage/fileStorage.js";
+import { forgetUserLinks } from "../utils/couples.js";
+import { sendError } from "../middlewares/errorHandler.js";
+import { parseBody } from "../validation/parseBody.js";
+import {
+  adminUpdateUserSchema,
+  createUserSchema,
+  deleteAccountSchema,
+  updatePasswordSchema,
+  updateProfileSchema,
+} from "../validation/schemas.js";
+
+const isValidRole = (role: string): boolean => Object.values<string>(userRoles).includes(role);
 
 /**
  * @function getUsers
@@ -16,20 +29,19 @@ import { deleteFromFirebase } from "../configuration/firebaseConfig.js";
  * @returns {Object} JSON response with a list of users or error message.
  */
 export const getUsers = async (req: Request, res: Response): Promise<void> => {
-  const size = parseInt(req.query.size as string);
-  const page = parseInt(req.query.page as string);
+  const { skip, limit } = getPagination(req.query);
 
   try {
     const users = await User.find({})
       .sort({ createdAt: -1 })
-      .skip(page * size)
-      .limit(size);
+      .skip(skip)
+      .limit(limit);
 
     const count = await User.countDocuments();
 
     res.status(200).json({ users, count });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -39,17 +51,13 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
  * @returns {Object} JSON response with user details or error message.
  */
 export const createUser = async (req: Request, res: Response): Promise<void> => {
-  const { name, forename, email, username, password, role } = req.body;
   const userId = req.userId;
 
-  if (!email || !username || !password || !name || !forename) {
-    res.status(400).json({ error: "server.global.errors.missing_fields" });
-    return;
-  }
-
   try {
-    const existingUserByEmail = await User.findOne({ email: email.toLowerCase() });
-    const existingUserByUsername = await User.findOne({ username: username.toLowerCase() });
+    const { name, forename, email, username, password, role } = parseBody(createUserSchema, req);
+
+    const existingUserByEmail = await User.findOne({ email });
+    const existingUserByUsername = await User.findOne({ username });
 
     if (existingUserByEmail) {
       res.status(409).json({ error: "server.users.errors.email_taken" });
@@ -60,23 +68,22 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    if (role && !Object.values(userRoles).includes(role)) {
+    if (role && !isValidRole(role)) {
       res.status(400).json({ error: "server.users.errors.invalid_role" });
       return;
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = await User.create({
-      email: email.toLowerCase(),
-      username: username.toLowerCase(),
+      email,
+      username,
       password: hashedPassword,
       role,
       name,
       forename,
     });
 
-    const avatarUrl = await generateRandomAvatar(user._id);
-    user.avatar = avatarUrl;
+    await assignAvatar(user);
     await user.save();
 
     const userObj = user.toObject();
@@ -90,7 +97,7 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
 
     res.status(201).json({ user: userWithoutPassword, message: "server.users.messages.user_created" });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -101,70 +108,55 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
  */
 export const updateUser = async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params;
-  const userId = req.userId;
-  const { name, forename, email, username, password, role } = req.body;
+  const isAdmin = req.userRole === userRoles.ADMIN;
 
   try {
-    if (email) {
-      const existingUserByEmail = await User.findOne({ email: email.toLowerCase(), _id: { $ne: id } });
-      console.log(email.toLowerCase());
-      if (existingUserByEmail) {
-        res.status(409).json({ error: "server.users.errors.email_taken" });
-        return;
-      }
+    const { password, role, ...profile } = isAdmin
+      ? parseBody(adminUpdateUserSchema, req)
+      : { ...parseBody(updateProfileSchema, req), password: undefined, role: undefined };
+
+    if (profile.email && (await User.exists({ email: profile.email, _id: { $ne: id } }))) {
+      res.status(409).json({ error: "server.users.errors.email_taken" });
+      return;
     }
 
-    if (username) {
-      const existingUserByUsername = await User.findOne({ username: username.toLowerCase(), _id: { $ne: id } });
-      if (existingUserByUsername) {
-        res.status(409).json({ error: "server.users.errors.username_taken" });
-        return;
-      }
+    if (profile.username && (await User.exists({ username: profile.username, _id: { $ne: id } }))) {
+      res.status(409).json({ error: "server.users.errors.username_taken" });
+      return;
     }
 
-    const actionUser = await User.findById(userId);
-
-    if (actionUser.role == userRoles.ADMIN) {
-      if (role && !Object.values(userRoles).includes(role)) {
-        res.status(400).json({ error: "server.users.errors.invalid_role" });
-        return;
-      }
-
-      if (password) {
-        const hashedPassword = await bcrypt.hash(password, 10);
-        req.body.password = hashedPassword;
-      }
-
-      createLog({
-        message: `User '${username}' updated successfully`,
-        userId: userId,
-        level: logLevels.INFO,
-      });
-    } else {
-      delete req.body.role;
-      delete req.body.password;
+    if (role && !isValidRole(role)) {
+      res.status(400).json({ error: "server.users.errors.invalid_role" });
+      return;
     }
 
     const user = await User.findOneAndUpdate(
       { _id: id },
       {
-        ...req.body,
-        ...(req.body.email && { email: req.body.email.toLowerCase() }),
-        ...(req.body.username && { username: req.body.username.toLowerCase() }),
+        ...profile,
+        ...(role && { role }),
+        ...(password && { password: await bcrypt.hash(password, 10) }),
       },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!user) {
       res.status(404).json({ error: "server.global.errors.no_such_user" });
       return;
     }
 
-    const userObj = user.toObject();
-    const { password: _password, ...userWithoutPassword } = userObj;
+    if (isAdmin) {
+      createLog({
+        message: `User '${user.username}' updated successfully`,
+        userId: req.userId,
+        level: logLevels.INFO,
+      });
+    }
+
+    const { password: _password, ...userWithoutPassword } = user.toObject();
 
     res.status(200).json({ user: userWithoutPassword, message: "server.users.messages.user_updated" });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -182,10 +174,8 @@ export const deleteUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    // Delete avatar from Firebase Storage if it exists
-    if (user.avatar && user.avatar.includes("storage.googleapis.com")) {
-      await deleteFromFirebase(user.avatar).catch(() => { });
-    }
+    await forgetUserLinks(user._id);
+    await deleteFileQuietly(user.avatar);
 
     createLog({
       message: `User '${user.username}' deleted successfully`,
@@ -195,7 +185,7 @@ export const deleteUser = async (req: Request, res: Response): Promise<void> => 
 
     res.status(200).json({ user, message: "server.users.messages.user_deleted" });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -219,7 +209,6 @@ export const generateUserPassword = async (req: Request, res: Response): Promise
  */
 export const updatePassword = async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params;
-  const { currentPassword, newPassword, newPasswordConfirm } = req.body;
 
   try {
     const user = await User.findById(id).select("+password");
@@ -228,10 +217,7 @@ export const updatePassword = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    if (!currentPassword || !newPassword || !newPasswordConfirm) {
-      res.status(400).json({ error: "server.global.errors.missing_fields" });
-      return;
-    }
+    const { currentPassword, newPassword, newPasswordConfirm } = parseBody(updatePasswordSchema, req);
 
     const isMatch = await bcrypt.compare(currentPassword, user.password);
     if (!isMatch) {
@@ -256,7 +242,7 @@ export const updatePassword = async (req: Request, res: Response): Promise<void>
 
     res.status(200).json({ message: "server.users.messages.password_updated" });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -268,13 +254,9 @@ export const updatePassword = async (req: Request, res: Response): Promise<void>
  */
 export const deleteAccount = async (req: Request, res: Response): Promise<void> => {
   const userId = req.userId;
-  const { password } = req.body;
 
   try {
-    if (!password) {
-      res.status(400).json({ error: "server.global.errors.missing_fields" });
-      return;
-    }
+    const { password } = parseBody(deleteAccountSchema, req);
 
     const user = await User.findById(userId).select("+password");
 
@@ -284,10 +266,7 @@ export const deleteAccount = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    // Delete avatar from Firebase Storage if it exists
-    if (user.avatar && user.avatar.includes("storage.googleapis.com")) {
-      await deleteFromFirebase(user.avatar).catch(() => { });
-    }
+    await deleteFileQuietly(user.avatar);
 
     createLog({
       message: `User '${user.username}' deleted their account`,
@@ -296,11 +275,11 @@ export const deleteAccount = async (req: Request, res: Response): Promise<void> 
     });
 
     await User.findByIdAndDelete(userId);
-    res.clearCookie("__access__token");
+    await forgetUserLinks(userId);
 
     res.status(200).json({ message: "server.users.messages.user_deleted" });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -335,6 +314,6 @@ export const getAuthTypesStat = async (req: Request, res: Response): Promise<voi
 
     res.status(200).json(chartData);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 };

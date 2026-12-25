@@ -25,7 +25,7 @@ export const Dashboard = () => {
       const response = await axiosConfig.get("/users");
       setUserCount(response.data.count);
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }
@@ -37,7 +37,7 @@ export const Dashboard = () => {
       const response = await axiosConfig.get("/users/stats/authTypes");
       setAuthType(response.data.data);
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }

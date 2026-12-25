@@ -13,7 +13,7 @@ export function AppInitializer({ children }: { children: React.ReactNode }) {
       const values = await getConfigValue(configKeys);
 
       const accent = values["ACCENT_COLOR"];
-      if (accent && accent !== "__NOT_FOUND__") {
+      if (accent) {
         document.documentElement.style.setProperty("--accent", accent);
       }
 

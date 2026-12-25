@@ -8,7 +8,7 @@
 - [ ] **Mode diaporama** — Défilement automatique des souvenirs avec musique
 
 ### Collaboration Couple
-- [ ] **Invitation partenaire** — Partager l'app avec son/sa partenaire
+- [x] **Invitation partenaire** — Partager l'app avec son/sa partenaire
 
 ---
 
@@ -42,6 +42,6 @@
 
 ## 🌟 Nice to Have
 
-- [ ] **Templates de dates** — Bibliothèque d'idées pré-remplies par catégorie
+- [x] **Templates de dates** — Bibliothèque d'idées pré-remplies par catégorie
 - [ ] **Mode hors-ligne** — Accès aux données sans connexion
 - [x] **Multi-langue complète** — Ajouter plus de langues (espagnol, allemand, etc.)

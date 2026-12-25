@@ -14,4 +14,6 @@ const DatesSchema = new Schema<IDates>(
   { timestamps: true },
 );
 
+DatesSchema.index({ userId: 1, createdAt: -1 });
+
 export const Dates = model<IDates>("Dates", DatesSchema);

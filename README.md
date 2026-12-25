@@ -10,7 +10,7 @@ Une application web pour gérer et suivre vos idées de dates en couple. Créez 
 - Recherche instantanée
 - Filtrage par catégorie et statut
 - Tri alphabétique ou par date
-- Pagination (25/50/75/tous)
+- Nombre de résultats affichés (25/50/75/tous)
 - Création de nouvelles catégories avec couleur personnalisée
 
 📷 **Souvenirs** - Timeline animée de vos dates réalisées avec :
@@ -18,6 +18,11 @@ Une application web pour gérer et suivre vos idées de dates en couple. Créez 
 - Affichage chronologique (plus récent en haut)
 - Notes et anecdotes
 - Temps relatif ("Il y a 3 jours", etc.)
+
+💑 **À deux** - Chaque compte a ses propres dates, et peut se lier à un partenaire :
+- Lien d'invitation à usage unique, valable 7 jours, créé depuis « Mon compte »
+- Dates, souvenirs, photos et catégories en commun, modifiables par les deux
+- Dissociation possible à tout moment : chacun garde les dates qu'il a créées
 
 ## Stack Technique
 
@@ -41,13 +46,9 @@ cd server
 pnpm install
 ```
 
-Créer un fichier `.env` :
-```env
-PORT=5000
-MONG_URI=mongodb://localhost:27017/100dates
-SECRET_ACCESS_TOKEN=your_jwt_secret
-CORS_ORIGIN=http://localhost:5173
-```
+Copier `.env.example` vers `.env`, puis renseigner au moins `SECRET_ACCESS_TOKEN`. Chaque variable y est expliquée.
+
+Firebase est facultatif : sans lui, la connexion Google est désactivée. Les images sont enregistrées dans MongoDB, dans la limite de `MAX_STORAGE_MB`.
 
 ### Frontend
 
@@ -56,10 +57,7 @@ cd client
 pnpm install
 ```
 
-Créer un fichier `.env` :
-```env
-VITE_API_URL=http://localhost:5000
-```
+Copier `.env.example` vers `.env`. Sans les variables Firebase, le bouton Google est masqué.
 
 ## Démarrage
 
@@ -77,14 +75,45 @@ pnpm dev
 
 Ouvrir [http://localhost:5173](http://localhost:5173)
 
-## Import des données
+Le premier compte créé devient administrateur.
 
-Pour importer les dates initiales dans MongoDB Compass :
-1. Ouvrez MongoDB Compass
-2. Connectez-vous à votre base
-3. Sélectionnez la collection `dates`
-4. Cliquez sur "Add Data" → "Import JSON"
-5. Sélectionnez le fichier `dates.json`
+## Idées d'exemple
+
+Pour ajouter une liste d'idées à un compte existant :
+```bash
+cd server
+pnpm seed adresse@exemple.com
+```
+
+## Mise en ligne
+
+Le client et le serveur doivent être mis en ligne ensemble.
+
+**Serveur (Render)**, dossier `server`, build `pnpm install && pnpm build`, démarrage `pnpm start` :
+
+| Variable | Valeur |
+|----------|--------|
+| `MONG_URI` | Adresse de la base MongoDB Atlas. Ne pas en changer la partie entre `/` et `?` : elle désigne la base utilisée |
+| `SECRET_ACCESS_TOKEN` | Longue valeur aléatoire |
+| `CORS_ORIGIN` | Adresse du site Vercel, sans `/` à la fin |
+| `TRUST_PROXY` | `1` |
+| `FIREBASE_PROJECT_ID` | Identifiant du projet Firebase, pour la connexion Google |
+
+**Client (Vercel)**, dossier `client`, réglé par `client/vercel.json` : `VITE_API_URL` (adresse du serveur Render) et les variables `VITE_FIREBASE_*`. Elles sont lues pendant le build : redéployer après un changement.
+
+Ajouter aussi l'adresse du site aux domaines autorisés de Firebase Authentication.
+
+## Vérifications
+
+```bash
+# dans server/
+pnpm typecheck && pnpm lint && pnpm test --run
+
+# dans client/
+pnpm typecheck && pnpm lint && pnpm build
+```
+
+Les tests démarrent leur propre MongoDB en mémoire. Au premier lancement, son binaire est téléchargé (environ 600 Mo).
 
 ## Catégories par défaut
 
@@ -95,6 +124,8 @@ Pour importer les dates initiales dans MongoDB Compass :
 - ⚽ Sport (vert)
 - 🧘 Détente (bleu)
 
+Elles sont communes à tous et non modifiables. Les catégories créées par un utilisateur ne sont visibles que par lui et son partenaire.
+
 ## Structure du projet
 
 ```
@@ -103,17 +134,19 @@ Pour importer les dates initiales dans MongoDB Compass :
 │   ├── src/
 │   │   ├── components/     # Composants réutilisables
 │   │   ├── pages/          # Pages (Home, DateIdeas, Souvenirs)
-│   │   ├── locales/        # Traductions FR/EN
+│   │   ├── locales/        # Traductions FR/EN/ES/DE
 │   │   └── router/         # Configuration des routes
 │   └── ...
-├── server/                 # Backend Express
-│   ├── src/
-│   │   ├── controllers/    # Logique métier
-│   │   ├── models/         # Schémas Mongoose
-│   │   ├── routes/         # Endpoints API
-│   │   └── middlewares/    # Auth, validation
-│   └── ...
-└── dates.json              # Données initiales
+└── server/                 # Backend Express
+    ├── src/
+    │   ├── controllers/    # Logique métier
+    │   ├── database/       # Connexion, catégories par défaut, migration
+    │   ├── middlewares/    # Auth, permissions, erreurs
+    │   ├── models/         # Schémas Mongoose
+    │   ├── routes/         # Endpoints API
+    │   ├── storage/        # Fichiers : Firebase ou disque
+    │   └── validation/     # Schémas des requêtes
+    └── tests/
 ```
 
 ## API Endpoints
@@ -121,12 +154,23 @@ Pour importer les dates initiales dans MongoDB Compass :
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
 | GET | `/api/dates` | Liste des dates (filtres, tri, pagination) |
+| GET | `/api/dates/stats` | Totaux et dernière date réalisée |
+| GET | `/api/dates/suggestions` | Trois idées au hasard |
+| POST | `/api/dates/starter` | Ajouter les 100 idées de départ |
 | POST | `/api/dates` | Créer une date |
 | PUT | `/api/dates/:id` | Modifier une date |
 | DELETE | `/api/dates/:id` | Supprimer une date |
 | PATCH | `/api/dates/:id/toggle` | Marquer comme réalisée |
 | GET | `/api/categories` | Liste des catégories |
 | POST | `/api/categories` | Créer une catégorie |
+| PUT | `/api/categories/:id` | Modifier une de ses catégories |
+| DELETE | `/api/categories/:id` | Supprimer une de ses catégories |
+| GET | `/api/couple` | Partenaire et invitation en cours |
+| DELETE | `/api/couple` | Se dissocier |
+| POST | `/api/couple/invitation` | Créer une invitation (remplace la précédente) |
+| DELETE | `/api/couple/invitation` | Annuler l'invitation |
+| GET | `/api/couple/invitations/:code` | Voir qui invite (public) |
+| POST | `/api/couple/invitations/:code/accept` | Accepter une invitation |
 
 ## Auteur
 

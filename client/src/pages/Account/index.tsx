@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { axiosConfig } from "@/config/axiosConfig";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { InputFile } from "@/components/customs/inputFile";
+import { PartnerCard } from "./components/partnerCard";
 import { UpdatePasswordForm } from "./components/updatePasswordForm";
 import { Dialog } from "@radix-ui/react-dialog";
 import { EllipsisVertical, Trash } from "lucide-react";
@@ -53,7 +54,7 @@ export const Account = () => {
       toast.success(t(response.data.message));
       setAuthUser(response.data.user);
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setUpdateLoading(false);
     }
@@ -87,7 +88,7 @@ export const Account = () => {
       toast.success(t(response.data.message));
       setAuthUser(response.data.user);
     } catch (error: any) {
-      toast.error(t(error.response?.data?.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setUpdateLoading(false);
     }
@@ -96,7 +97,7 @@ export const Account = () => {
   return loading ? (
     <Loading />
   ) : (
-    <div className="flex justify-center p-8 pb-24">
+    <div className="flex flex-col items-center gap-8 p-8 pb-24">
       <Card className="w-full max-w-4xl p-4 shadow-xl rounded-2xl">
         <CardHeader className="flex flex-row items-center justify-between ">
           <div>
@@ -127,7 +128,7 @@ export const Account = () => {
               </Avatar>
             </div>
             <div>
-              <InputFile buttonText={t("choose_image")} id="profile-picture" disabled={loading} onChange={updateProfilePic} />
+              <InputFile buttonText={t("choose_image")} id="profile-picture" accept="image/jpeg,image/png,image/gif,image/webp" disabled={loading} onChange={updateProfilePic} />
             </div>
           </div>
           <Form {...updateForm}>
@@ -210,6 +211,8 @@ export const Account = () => {
           </Form>
         </CardContent>
       </Card>
+
+      <PartnerCard />
 
       <Dialog open={openUpdatePasswordDialog} onOpenChange={setOpenUpdatePasswordDialog}>
         <UpdatePasswordForm setOpen={setOpenUpdatePasswordDialog} />

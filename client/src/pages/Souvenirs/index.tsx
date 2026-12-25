@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { DateInterface } from "@/interfaces/Dates";
 import { CategoryInterface } from "@/interfaces/Category";
 import { axiosConfig } from "@/config/axiosConfig";
+import { fetchAllDates } from "@/lib/dates";
 import { toast } from "sonner";
 import { Heart, Calendar, Quote, X, ChevronLeft, ChevronRight, Filter } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -28,18 +29,12 @@ export const Souvenirs = () => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const [datesRes, categoriesRes] = await Promise.all([
-                    axiosConfig.get("/dates?page=0&size=500"),
+                const [{ dates }, categoriesRes] = await Promise.all([
+                    fetchAllDates({ done: "true", sortBy: "date_realised", sortOrder: "desc" }),
                     axiosConfig.get("/categories")
                 ]);
 
-                const completed = datesRes.data.dates
-                    .filter((d: DateInterface) => d.done && d.date_realised)
-                    .sort((a: DateInterface, b: DateInterface) =>
-                        new Date(b.date_realised!).getTime() - new Date(a.date_realised!).getTime()
-                    );
-
-                setCompletedDates(completed);
+                setCompletedDates(dates.filter((date) => date.date_realised));
                 setCategories(categoriesRes.data);
             } catch (error: any) {
                 toast.error(t(error.response?.data?.error || "errors.fetch_failed"));

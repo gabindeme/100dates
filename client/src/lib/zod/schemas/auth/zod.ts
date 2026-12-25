@@ -34,7 +34,6 @@ export const getRegisterSchema = (t: (key: string) => string) =>
         .max(255, { message: t("pages.register.errors.password_max") })
         .min(1, { message: t("pages.register.errors.password_invalid") }),
       confirmPassword: z.string(),
-      photoURL: z.string().optional(),
     })
     .refine((data) => data.password === data.confirmPassword, {
       message: t("pages.register.errors.passwords_mismatch"),

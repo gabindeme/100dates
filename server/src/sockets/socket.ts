@@ -1,10 +1,24 @@
 import { Server as SocketIOServer, Socket } from "socket.io";
 import http from "http";
+import jwt from "jsonwebtoken";
 import { corsOptions } from "../configuration/corsOptions.js";
+import { User } from "../models/userModel.js";
 
-let io: SocketIOServer | undefined;
-
-const userSocketMap: Record<string, string> = {};
+/**
+ * Identifies the user from the access token sent in the handshake.
+ */
+const authenticateSocket = async (socket: Socket, next: (err?: Error) => void) => {
+  try {
+    const { id } = jwt.verify(socket.handshake.auth.token, process.env.SECRET_ACCESS_TOKEN as string) as { id: string };
+    if (!(await User.exists({ _id: id }))) {
+      throw new Error("No such user");
+    }
+    socket.data.userId = id;
+    next();
+  } catch {
+    next(new Error("Unauthorized"));
+  }
+};
 
 /**
  * Initializes the Socket.IO server, manages user connections, and tracks online users.
@@ -12,24 +26,29 @@ const userSocketMap: Record<string, string> = {};
  * @returns The initialized Socket.IO server instance.
  */
 export function initSockets(httpServer: http.Server): SocketIOServer {
-  io = new SocketIOServer(httpServer, {
+  const io = new SocketIOServer(httpServer, {
     cors: corsOptions,
   });
 
-  io.on("connection", (socket: Socket) => {
-    // userId passed as query string (string | undefined)
-    const userId = socket.handshake.query.userId;
+  // A user has one socket per open tab, and stays online until the last one closes
+  const socketsByUser = new Map<string, Set<string>>();
+  const broadcastOnlineUsers = () => io.emit("getOnlineUsers", [...socketsByUser.keys()]);
 
-    if (typeof userId === "string") {
-      userSocketMap[userId] = socket.id;
-      io?.emit("getOnlineUsers", Object.keys(userSocketMap)); // Broadcast updated online users
-    }
+  io.use(authenticateSocket);
+
+  io.on("connection", (socket: Socket) => {
+    const userId: string = socket.data.userId;
+
+    const sockets = socketsByUser.get(userId) ?? new Set();
+    socketsByUser.set(userId, sockets.add(socket.id));
+    broadcastOnlineUsers();
 
     socket.on("disconnect", () => {
-      if (typeof userId === "string") {
-        delete userSocketMap[userId];
-        io?.emit("getOnlineUsers", Object.keys(userSocketMap));
+      sockets.delete(socket.id);
+      if (sockets.size === 0) {
+        socketsByUser.delete(userId);
       }
+      broadcastOnlineUsers();
     });
   });
 

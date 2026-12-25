@@ -1,9 +1,9 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import * as en from "../locales/en.json";
-import * as fr from "../locales/fr.json";
-import * as es from "../locales/es.json";
-import * as de from "../locales/de.json";
+import en from "../locales/en.json";
+import fr from "../locales/fr.json";
+import es from "../locales/es.json";
+import de from "../locales/de.json";
 
 i18n.use(initReactI18next).init({
   resources: {
@@ -13,6 +13,8 @@ i18n.use(initReactI18next).init({
     de: { translation: de },
   },
   lng: localStorage.getItem("i18nextLng") || navigator.language.split("-")[0] || "en",
+  // The browser may use a language we do not have
+  fallbackLng: "en",
 });
 
 export const listOfLocales = ["en", "fr", "es", "de"];

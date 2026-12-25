@@ -1,214 +1,66 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { IncomingMessage, ClientRequest, RequestOptions } from "http";
 import https from "https";
-import fs, { WriteStream } from "fs";
-import path from "path";
-import mongoose from "mongoose";
 import { EventEmitter } from "events";
-import { PassThrough, Writable } from "stream";
+import { PassThrough } from "stream";
+import mongoose from "mongoose";
+import { describe, expect, it, vi } from "vitest";
 import { saveAvatarFromUrl } from "../../../src/utils/saveAvatarFromUrl.js";
-import { stablePhotoURL } from "../../fixtures/index.js";
+import { googlePhotoURL, pngImage } from "../../fixtures/index.js";
 
-// Créer un mock pour IncomingMessage
-const createMockIncomingMessage = (statusCode: number): IncomingMessage => {
-  const mockMessage = new PassThrough() as unknown as IncomingMessage;
-  mockMessage.statusCode = statusCode;
-  mockMessage.headers = {};
-  mockMessage.rawHeaders = [];
-  mockMessage.httpVersion = "1.1";
-  mockMessage.httpVersionMajor = 1;
-  mockMessage.httpVersionMinor = 1;
-  mockMessage.rawTrailers = [];
-  mockMessage.trailers = {};
-  mockMessage.aborted = false;
-  mockMessage.complete = true;
+const userId = new mongoose.Types.ObjectId();
 
-  mockMessage.connection = mockMessage.socket;
-  mockMessage.destroy = vi.fn();
-  mockMessage.setTimeout = vi.fn();
-  return mockMessage;
-};
+const mockResponse = (statusCode: number, body: Buffer) =>
+  vi.spyOn(https, "get").mockImplementation(((_url: URL, _options: object, callback: (res: unknown) => void) => {
+    const response = Object.assign(new PassThrough(), { statusCode });
+    process.nextTick(() => {
+      callback(response);
+      response.end(body);
+    });
+    return new EventEmitter();
+  }) as any);
 
 describe("saveAvatarFromUrl", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-    // Assurez-vous que le répertoire existe avant de commencer les tests
-    const folderPath = path.join(process.cwd(), "uploads", "users", "avatars");
-    if (!fs.existsSync(folderPath)) {
-      fs.mkdirSync(folderPath, { recursive: true });
-    }
+  it("should save the image", async () => {
+    mockResponse(200, pngImage);
+    expect(await saveAvatarFromUrl(googlePhotoURL, userId)).toMatch(/\/uploads\/avatars\/avatar_.*\.webp$/);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("should reject if URL is invalid", async () => {
-    const userId: mongoose.Types.ObjectId = new mongoose.Types.ObjectId();
+  it("should reject an invalid URL", async () => {
     await expect(saveAvatarFromUrl("not-a-url", userId)).rejects.toThrow("Invalid URL");
   });
 
-  it("should save the image successfully", async () => {
-    const userId: mongoose.Types.ObjectId = new mongoose.Types.ObjectId();
-    const fakeRes: IncomingMessage = createMockIncomingMessage(200);
-
-    vi.spyOn(https, "get").mockImplementation(
-      (
-        url: string | URL | RequestOptions,
-        optionsOrCb?: RequestOptions | ((res: IncomingMessage) => void),
-        cb?: (res: IncomingMessage) => void,
-      ): ClientRequest => {
-        const req = new EventEmitter() as ClientRequest;
-
-        if (typeof url === "string" || url instanceof URL) {
-          if (typeof optionsOrCb === "function") {
-            process.nextTick(() => optionsOrCb(fakeRes));
-          } else if (cb) {
-            process.nextTick(() => cb(fakeRes));
-          }
-        } else if (typeof optionsOrCb === "function") {
-          process.nextTick(() => optionsOrCb(fakeRes));
-        } else if (cb) {
-          process.nextTick(() => cb(fakeRes));
-        }
-
-        process.nextTick(() => fakeRes.emit("data", "fake image content"));
-        process.nextTick(() => fakeRes.emit("end"));
-        return req;
-      },
-    );
-
-    const result: string = await saveAvatarFromUrl(stablePhotoURL, userId);
-    expect(result).toMatch(/uploads\/users\/avatars\/avatar_/);
-  });
-
-  it("should reject if the HTTP request fails", async () => {
-    const userId: mongoose.Types.ObjectId = new mongoose.Types.ObjectId();
-    vi.spyOn(https, "get").mockImplementation(
-      (
-        url: string | URL | RequestOptions,
-        optionsOrCb?: RequestOptions | ((res: IncomingMessage) => void),
-        cb?: (res: IncomingMessage) => void,
-      ): ClientRequest => {
-        const req = new EventEmitter() as ClientRequest;
-        process.nextTick(() => req.emit("error", new Error("Request failed")));
-        return req;
-      },
-    );
-
-    await expect(saveAvatarFromUrl(stablePhotoURL, userId)).rejects.toThrow("Request failed");
+  it.each([
+    "http://169.254.169.254/latest/meta-data",
+    "https://localhost/image.png",
+    "http://lh3.googleusercontent.com/a",
+    "https://googleusercontent.com.evil.test/a",
+    "https://evilgoogleusercontent.com/a",
+  ])("should never call %s", async (url) => {
+    const get = vi.spyOn(https, "get");
+    await expect(saveAvatarFromUrl(url, userId)).rejects.toThrow("Avatar host is not allowed");
+    expect(get).not.toHaveBeenCalled();
   });
 
   it("should reject if the status code is not 200", async () => {
-    const userId: mongoose.Types.ObjectId = new mongoose.Types.ObjectId();
-    const fakeRes: IncomingMessage = createMockIncomingMessage(404);
-
-    vi.spyOn(https, "get").mockImplementation(
-      (
-        url: string | URL | RequestOptions,
-        optionsOrCb?: RequestOptions | ((res: IncomingMessage) => void),
-        cb?: (res: IncomingMessage) => void,
-      ): ClientRequest => {
-        const req = new EventEmitter() as ClientRequest;
-
-        if (typeof url === "string" || url instanceof URL) {
-          if (typeof optionsOrCb === "function") {
-            process.nextTick(() => optionsOrCb(fakeRes));
-          } else if (cb) {
-            process.nextTick(() => cb(fakeRes));
-          }
-        } else if (typeof optionsOrCb === "function") {
-          process.nextTick(() => optionsOrCb(fakeRes));
-        } else if (cb) {
-          process.nextTick(() => cb(fakeRes));
-        }
-
-        process.nextTick(() => fakeRes.emit("end"));
-        return req;
-      },
-    );
-
-    await expect(saveAvatarFromUrl(stablePhotoURL, userId)).rejects.toThrow("Failed to get image, status code: 404");
+    mockResponse(404, Buffer.alloc(0));
+    await expect(saveAvatarFromUrl(googlePhotoURL, userId)).rejects.toThrow("status code: 404");
   });
 
-  it("should handle file write errors", async () => {
-    const userId: mongoose.Types.ObjectId = new mongoose.Types.ObjectId();
-    const fakeRes: IncomingMessage = createMockIncomingMessage(200);
-
-    vi.spyOn(https, "get").mockImplementation(
-      (
-        url: string | URL | RequestOptions,
-        optionsOrCb?: RequestOptions | ((res: IncomingMessage) => void),
-        cb?: (res: IncomingMessage) => void,
-      ): ClientRequest => {
-        const req = new EventEmitter() as ClientRequest;
-
-        if (typeof url === "string" || url instanceof URL) {
-          if (typeof optionsOrCb === "function") {
-            process.nextTick(() => optionsOrCb(fakeRes));
-          } else if (cb) {
-            process.nextTick(() => cb(fakeRes));
-          }
-        } else if (typeof optionsOrCb === "function") {
-          process.nextTick(() => optionsOrCb(fakeRes));
-        } else if (cb) {
-          process.nextTick(() => cb(fakeRes));
-        }
-
-        process.nextTick(() => fakeRes.emit("data", "fake image content"));
-        process.nextTick(() => fakeRes.emit("end"));
-        return req;
-      },
-    );
-
-    const mockWriteStream = new Writable({
-      write(chunk, encoding, callback) {
-        callback(new Error("Write error"));
-      },
-    }) as unknown as WriteStream;
-
-    mockWriteStream.close = vi.fn();
-    mockWriteStream.bytesWritten = 0;
-    mockWriteStream.path = "mockPath";
-    mockWriteStream.pending = false;
-
-    const createWriteStreamSpy = vi.spyOn(fs, "createWriteStream").mockReturnValue(mockWriteStream);
-
-    await expect(saveAvatarFromUrl(stablePhotoURL, userId)).rejects.toThrow("Write error");
-    createWriteStreamSpy.mockRestore();
+  it("should reject an image that is too large", async () => {
+    mockResponse(200, Buffer.alloc(4 * 1024 * 1024));
+    await expect(saveAvatarFromUrl(googlePhotoURL, userId)).rejects.toThrow("Image is too large");
   });
 
-  it("should save the image with a different extension", async () => {
-    const userId: mongoose.Types.ObjectId = new mongoose.Types.ObjectId();
-    const fakeRes: IncomingMessage = createMockIncomingMessage(200);
+  it("should reject content that is not an image", async () => {
+    mockResponse(200, Buffer.from("<html></html>"));
+    await expect(saveAvatarFromUrl(googlePhotoURL, userId)).rejects.toThrow("invalid_file_type");
+  });
 
-    vi.spyOn(https, "get").mockImplementation(
-      (
-        url: string | URL | RequestOptions,
-        optionsOrCb?: RequestOptions | ((res: IncomingMessage) => void),
-        cb?: (res: IncomingMessage) => void,
-      ): ClientRequest => {
-        const req = new EventEmitter() as ClientRequest;
-
-        if (typeof url === "string" || url instanceof URL) {
-          if (typeof optionsOrCb === "function") {
-            process.nextTick(() => optionsOrCb(fakeRes));
-          } else if (cb) {
-            process.nextTick(() => cb(fakeRes));
-          }
-        } else if (typeof optionsOrCb === "function") {
-          process.nextTick(() => optionsOrCb(fakeRes));
-        } else if (cb) {
-          process.nextTick(() => cb(fakeRes));
-        }
-
-        process.nextTick(() => fakeRes.emit("data", "fake image content"));
-        process.nextTick(() => fakeRes.emit("end"));
-        return req;
-      },
-    );
-
-    const result: string = await saveAvatarFromUrl(stablePhotoURL, userId, "png");
-    expect(result).toMatch(/uploads\/users\/avatars\/avatar_.*.png/);
+  it("should reject if the request fails", async () => {
+    vi.spyOn(https, "get").mockImplementation((() => {
+      const req = new EventEmitter();
+      process.nextTick(() => req.emit("error", new Error("Request failed")));
+      return req;
+    }) as any);
+    await expect(saveAvatarFromUrl(googlePhotoURL, userId)).rejects.toThrow("Request failed");
   });
 });

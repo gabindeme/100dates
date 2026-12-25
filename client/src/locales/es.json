@@ -57,7 +57,9 @@
                 "new_password_max": "La contraseña debe tener como máximo 25 caracteres.",
                 "new_password_confirm_min": "La confirmación de la nueva contraseña debe tener al menos 6 caracteres.",
                 "passwords_do_not_match": "Las contraseñas no coinciden.",
-                "username_no_spaces": "El nombre de usuario no debe contener espacios al inicio, al final, en medio ni letras mayúsculas."
+                "username_no_spaces": "El nombre de usuario no debe contener espacios al inicio, al final, en medio ni letras mayúsculas.",
+                "no_file_selected": "Ningún archivo seleccionado",
+                "invalid_file_type": "El archivo debe ser una imagen"
             },
             "account_settings_title": "Configuración de la cuenta",
             "account_settings_description": "Actualiza tu información personal y los detalles de tu cuenta.",
@@ -84,7 +86,22 @@
             "change_password": "Cambiar contraseña",
             "delete_account": "Eliminar cuenta",
             "deleting_account": "Eliminando cuenta...",
-            "actions": "Acciones"
+            "actions": "Acciones",
+            "partner": {
+                "title": "Mi pareja",
+                "description": "Invita a tu pareja para compartir las mismas citas, recuerdos y categorías.",
+                "linked_description": "Compartís las mismas citas, recuerdos y categorías.",
+                "invite": "Crear un enlace de invitación",
+                "link_label": "Enlace de invitación",
+                "copy": "Copiar",
+                "copied": "Enlace copiado",
+                "copy_failed": "No se pudo copiar: selecciona el enlace para copiarlo",
+                "expires": "Envía este enlace a tu pareja. Solo funciona una vez, hasta el {{date}}.",
+                "cancel_invitation": "Cancelar la invitación",
+                "unlink": "Desvincular",
+                "unlink_title": "¿Desvincularte de {{name}}?",
+                "unlink_description": "No se elimina nada: cada uno conserva las citas que creó, con sus fotos, y deja de ver las del otro."
+            }
         },
         "login": {
             "welcome_back": "Bienvenido de nuevo",
@@ -234,6 +251,15 @@
                     "confirm_text_invalid": "El texto de confirmación es incorrecto"
                 }
             }
+        },
+        "invitation": {
+            "title": "{{name}} te invita",
+            "description": "Al aceptar, compartiréis todas vuestras citas, recuerdos y categorías, incluidos los que ya tienes. Ambos podréis modificarlos y eliminarlos.",
+            "accept": "Aceptar la invitación",
+            "decline": "Ahora no",
+            "register": "Crear una cuenta",
+            "login": "Ya tengo una cuenta",
+            "home": "Volver al inicio"
         }
     },
     "components": {
@@ -409,13 +435,25 @@
             "upload_error": "Error al subir",
             "delete_success": "Foto eliminada",
             "delete_error": "Error al eliminar"
+        },
+        "starter": {
+            "title": "¿Por dónde empezar?",
+            "description": "En ambos casos podrás añadir, modificar y eliminar todas tus citas.",
+            "ideas_title": "100 ideas listas",
+            "ideas_description": "Empieza con una lista variada (en francés) y elimina las que no te gusten.",
+            "ideas_action": "Añadir las 100 ideas",
+            "scratch_title": "Empezar de cero",
+            "scratch_description": "Escribe tus propias ideas, una por una.",
+            "scratch_action": "Escribir mi primera idea"
         }
     },
     "server": {
         "global": {
             "errors": {
                 "missing_fields": "Por favor completa todos los campos obligatorios.",
-                "no_such_user": "No se encontró ese usuario."
+                "no_such_user": "No se encontró ese usuario.",
+                "invalid_fields": "Algunos campos no son válidos.",
+                "internal": "Se ha producido un error en el servidor."
             }
         },
         "auth": {
@@ -424,7 +462,10 @@
                 "password_no_match": "Las contraseñas no coinciden",
                 "email_taken": "Este correo electrónico ya está en uso",
                 "username_taken": "Este nombre de usuario ya está en uso",
-                "invalid_credentials": "Credenciales inválidas"
+                "invalid_credentials": "Credenciales inválidas",
+                "google_unavailable": "El inicio de sesión con Google no está disponible",
+                "google_invalid": "Tu sesión de Google no es válida. Vuelve a iniciar sesión.",
+                "too_many_attempts": "Demasiados intentos. Inténtalo de nuevo en unos minutos."
             },
             "messages": {
                 "register_success": "Registro exitoso",
@@ -435,11 +476,18 @@
         "upload": {
             "errors": {
                 "no_file": "No se subió ningún archivo",
-                "invalid_file_type": "Tipo de archivo inválido. Solo se permiten jpg, jpeg, png, gif y svg",
-                "limit": "El tamaño del archivo excede el límite permitido."
+                "invalid_file_type": "Tipo de archivo no válido. Solo se permiten archivos jpg, jpeg, png, gif y webp",
+                "limit": "El tamaño del archivo excede el límite permitido.",
+                "no_files": "No se ha enviado ninguna imagen",
+                "max_images": "5 imágenes como máximo por cita",
+                "image_not_found": "Imagen no encontrada",
+                "storage_full": "El espacio para fotos está lleno: elimina algunas para añadir otras",
+                "not_found": "Imagen no encontrada"
             },
             "messages": {
-                "avatar_success": "Avatar actualizado correctamente"
+                "avatar_success": "Avatar actualizado correctamente",
+                "images_success": "Imágenes añadidas",
+                "image_deleted": "Imagen eliminada"
             }
         },
         "users": {
@@ -470,6 +518,48 @@
                 "log_deleted": "Registro eliminado correctamente",
                 "logs_cleared": "Todos los registros eliminados correctamente"
             }
+        },
+        "categories": {
+            "errors": {
+                "already_exists": "Esta categoría ya existe",
+                "not_found": "Categoría no encontrada",
+                "cannot_delete_default": "Las categorías predeterminadas no se pueden eliminar",
+                "cannot_edit_default": "Las categorías predeterminadas no se pueden modificar"
+            },
+            "messages": {
+                "deleted": "Categoría eliminada"
+            }
+        },
+        "dates": {
+            "errors": {
+                "not_found": "Cita no encontrada"
+            },
+            "messages": {
+                "deleted": "Cita eliminada",
+                "starter_added": "Las ideas se han añadido a tu lista"
+            }
+        },
+        "couple": {
+            "errors": {
+                "invitation_invalid": "Esta invitación no existe, ha caducado o ya se ha utilizado.",
+                "own_invitation": "Es tu propia invitación: envía el enlace a tu pareja.",
+                "already_linked": "Uno de los dos ya tiene pareja. Primero hay que desvincularse desde la página de la cuenta.",
+                "not_linked": "No tienes pareja vinculada."
+            },
+            "messages": {
+                "linked": "¡Ahora compartís vuestras citas!",
+                "unlinked": "Ya no estáis vinculados",
+                "invitation_cancelled": "Invitación cancelada"
+            }
         }
+    },
+    "errors": {
+        "network": "El servidor no responde. Inténtalo de nuevo en un momento.",
+        "auth_failed": "Error al iniciar sesión con Google",
+        "fetch_failed": "No se pudieron cargar los datos",
+        "save_failed": "No se pudo guardar",
+        "create_failed": "No se pudo crear",
+        "update_failed": "No se pudo modificar",
+        "delete_failed": "No se pudo eliminar"
     }
 }

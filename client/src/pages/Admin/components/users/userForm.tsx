@@ -68,7 +68,7 @@ export const UserForm = ({ dialog, refresh, action, user }: UserFormProps) => {
       refresh();
       createForm.reset();
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }
@@ -83,7 +83,7 @@ export const UserForm = ({ dialog, refresh, action, user }: UserFormProps) => {
       refresh();
       updateForm.reset();
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }
@@ -98,7 +98,7 @@ export const UserForm = ({ dialog, refresh, action, user }: UserFormProps) => {
         dialog(false);
         refresh();
       } catch (error: any) {
-        toast.error(t(error.response.data.error));
+        toast.error(t(error.response?.data?.error || "errors.network"));
       } finally {
         setLoading(false);
       }
@@ -115,7 +115,7 @@ export const UserForm = ({ dialog, refresh, action, user }: UserFormProps) => {
       if (action === "update") updateForm.setValue("password", response.data.password);
       if (action === "create") createForm.setValue("password", response.data.password);
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }

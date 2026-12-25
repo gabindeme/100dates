@@ -42,11 +42,11 @@ export const Login = () => {
       const response = await axiosConfig.post("/auth/login", payload);
 
       toast.success(t(response.data.message));
-      setAuthUser(response.data.user);
       localStorage.setItem("accessToken", response.data.accessToken);
+      setAuthUser(response.data.user);
       navigate("/");
     } catch (error: any) {
-      toast.error(t(error.response.data.error));
+      toast.error(t(error.response?.data?.error || "errors.network"));
     } finally {
       setLoading(false);
     }

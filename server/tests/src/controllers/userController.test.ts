@@ -4,7 +4,6 @@ import "dotenv/config";
 import request from "supertest";
 import { User } from "../../../src/models/userModel.js";
 import { generateAccessToken } from "../../../src/utils/generateAccessToken.js";
-import fs from "fs";
 import bcrypt from "bcryptjs";
 
 //Import server and app
@@ -12,7 +11,8 @@ import { app } from "../../../src/app.js";
 import {
   adminUser,
   invalidRoleUser,
-  pathAvatarOldTest,
+  oldAvatarExists,
+  writeOldAvatar,
   regularUser,
   userAdminWithAvatar,
   userWithAvatarAndHashPassword,
@@ -20,7 +20,6 @@ import {
   userWithSameEmail,
   userWithSameUsername,
 } from "../../fixtures/index.js";
-import path from "path";
 import { authTypes } from "../../../src/utils/enums/authTypes.js";
 import { userRoles } from "../../../src/utils/enums/userRoles.js";
 import { IUser } from "../../../src/interfaces/IUser.js";
@@ -261,15 +260,86 @@ describe("PUT /api/users/:id", () => {
   });
 });
 
+describe("PUT /api/users/:id, permissions and accepted fields", () => {
+  const update = (id: unknown, by: IUser, body: object) =>
+    request(app)
+      .put(`/api/users/${id}`)
+      .send(body)
+      .set("Authorization", `Bearer ${generateAccessToken(by._id)}`);
+
+  it("should not let a user edit another account", async () => {
+    const admin = await User.create(adminUser);
+    const user = await User.create(regularUser);
+
+    const response = await update(admin._id, user, { email: "stolen@gmail.com" });
+
+    expect(response.status).toBe(403);
+    expect((await User.findById(admin._id))?.email).toBe(adminUser.email);
+  });
+
+  it("should not let a user change the password of another account", async () => {
+    const admin = await User.create(adminUser);
+    const user = await User.create(regularUser);
+
+    const response = await request(app)
+      .put(`/api/users/${admin._id}/password`)
+      .send({ currentPassword: "a", newPassword: "b", newPasswordConfirm: "b" })
+      .set("Authorization", `Bearer ${generateAccessToken(user._id)}`);
+
+    expect(response.status).toBe(403);
+  });
+
+  it("should let an admin edit another account", async () => {
+    const admin = await User.create(adminUser);
+    const user = await User.create(regularUser);
+
+    const response = await update(user._id, admin, { forename: "Renamed" });
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.forename).toBe("Renamed");
+  });
+
+  it("should ignore the fields that are not part of the profile", async () => {
+    const user = await User.create(regularUser);
+
+    const response = await update(user._id, user, { forename: "New", auth_type: "google", avatar: "https://evil.test/a.svg", role: "admin" });
+
+    expect(response.status).toBe(200);
+    const updated = await User.findById(user._id);
+    expect(updated).toMatchObject({ forename: "New", auth_type: "local", avatar: "", role: "user" });
+  });
+
+  it("should keep the password when an admin leaves it empty", async () => {
+    const admin = await User.create(adminUser);
+    const user = await User.create(userWithHashPassword);
+
+    const response = await update(user._id, admin, { forename: "New", password: "" });
+
+    expect(response.status).toBe(200);
+    const updated = await User.findById(user._id).select("+password");
+    expect(updated?.password).toBe(userWithHashPassword.password);
+  });
+
+  it("should refuse an invalid email", async () => {
+    const user = await User.create(regularUser);
+
+    const response = await update(user._id, user, { email: "not-an-email" });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("server.global.errors.invalid_fields");
+  });
+});
+
 describe("DELETE /api/users/:id", () => {
   it("should delete a user", async () => {
+    await writeOldAvatar();
     const user = await User.create(userAdminWithAvatar);
 
     const response = await request(app)
       .delete(`/api/users/${user._id}`)
       .set("Authorization", `Bearer ${generateAccessToken(user._id)}`);
 
-    expect(fs.existsSync(pathAvatarOldTest)).toBe(false);
+    expect(await oldAvatarExists()).toBe(false);
     expect(response.status).toBe(200);
     expect(response.body.message).toBe("server.users.messages.user_deleted");
     expect(response.body.user.username).toBe(user.username);
@@ -403,6 +473,7 @@ describe("PUT /api/users/:id/password", () => {
   });
 
   it("should return a 400 status error if user does not exist", async () => {
+    const admin = await User.create(adminUser);
     const falseId = new mongoose.Types.ObjectId();
 
     const response = await request(app)
@@ -412,9 +483,7 @@ describe("PUT /api/users/:id/password", () => {
         newPassword: "NewPass1@",
         newPasswordConfirm: "NewPass1@",
       })
-      .set("Authorization", `Bearer ${generateAccessToken(user._id)}`);
-
-    console.log(response.body);
+      .set("Authorization", `Bearer ${generateAccessToken(admin._id)}`);
 
     expect(response.status).toBe(400);
     expect(response.body.error).toBe("server.global.errors.no_such_user");
@@ -441,13 +510,8 @@ describe("PUT /api/users/:id/password", () => {
 
 describe("DELETE /api/users/delete/account", () => {
   it("should delete the current user's account", async () => {
-    fs.mkdirSync(path.dirname(pathAvatarOldTest), { recursive: true });
-    fs.writeFileSync(pathAvatarOldTest, "fake image content");
-
-    const user = await User.create({
-      ...userWithAvatarAndHashPassword,
-      avatar: `/uploads/users/avatars/${path.basename(pathAvatarOldTest)}`,
-    });
+    await writeOldAvatar();
+    const user = await User.create(userWithAvatarAndHashPassword);
 
     const response = await request(app)
       .delete("/api/users/delete/account")
@@ -456,7 +520,7 @@ describe("DELETE /api/users/delete/account", () => {
       })
       .set("Authorization", `Bearer ${generateAccessToken(user._id)}`);
 
-    expect(fs.existsSync(pathAvatarOldTest)).toBe(false);
+    expect(await oldAvatarExists()).toBe(false);
     expect(response.status).toBe(200);
     expect(response.body.message).toBe("server.users.messages.user_deleted");
     expect(response.body.user).toBe(undefined);

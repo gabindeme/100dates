@@ -56,7 +56,9 @@ export const DateForm = ({ open, onOpenChange, date, categories, onSubmit, onCre
         setShowNewCategory(false);
         setNewCategoryName("");
         setNewCategoryColor("#6366f1");
-    }, [date, categories, open]);
+        // Only when the form opens or targets another date: adding a category or an image must not erase what was typed
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [date?._id, open]);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();

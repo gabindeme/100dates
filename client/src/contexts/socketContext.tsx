@@ -31,7 +31,7 @@ export const SocketContextProvider: React.FC<SocketContextProviderProps> = ({ ch
   useEffect(() => {
     if (authUser?._id) {
       const newSocket = io(import.meta.env.VITE_API_URL, {
-        query: { userId: authUser._id },
+        auth: (send) => send({ token: localStorage.getItem("accessToken") }),
         withCredentials: true,
       });
 

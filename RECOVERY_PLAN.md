@@ -56,33 +56,41 @@ The repo contains **no deployment configuration** (no Dockerfile, CI workflow, `
 
 ## Plan
 
+_Status on 2026-12-25: phases 0 to 3 are done, except the redeployment. The sections above describe the project as it was at audit time._
+
+Still open, outside the phases below:
+
+- Changing an email address does not verify the new one, and Google sign-in finds the account by email.
+- Deleting an account leaves its dates, categories and date images behind.
+- The Husky pre-commit hook is still not wired (issue 13); the CI covers type-check, lint and tests.
+
 ### Phase 0 — Working baseline (~½ day)
 
-- [ ] Fix the `isMobile` type error; add `build`, `typecheck`, `lint` scripts to the client.
-- [ ] Add `server/.env.example` (incl. `FIREBASE_*`), fix README ports, replace the missing `dates.json` with a seed script.
-- [ ] Make storage pluggable: local/no-op backend when Firebase isn't configured, so registration works locally (issue 7).
-- [ ] Run tests on `mongodb-memory-server` so they don't need a real `MONG_URI_TEST`.
+- [x] Fix the `isMobile` type error; add `build`, `typecheck`, `lint` scripts to the client.
+- [x] Add `server/.env.example` (incl. `FIREBASE_*`), fix README ports, replace the missing `dates.json` with a seed script.
+- [x] Make storage pluggable: local/no-op backend when Firebase isn't configured, so registration works locally (issue 7).
+- [x] Run tests on `mongodb-memory-server` so they don't need a real `MONG_URI_TEST`.
 
 ### Phase 1 — Close the security holes (~1–2 days) — **required before any redeploy**
 
-- [ ] Google auth: client sends `await user.getIdToken()`; server calls `admin.auth().verifyIdToken()` and uses the verified email/picture. Same for Google registration.
-- [ ] Add a `requireSelfOrAdmin` middleware on `PUT /users/:id`, `PUT /users/:id/password`, `POST /uploads/avatar/:id`.
-- [ ] Replace every `...req.body` with explicit field whitelists (users: `name`, `forename`, `email`, `username`; dates: `title`, `notes`, `category`). Add server-side `zod` validation.
-- [ ] Categories: add `userId`, scope every query by it; defaults become per-user seeds (or read-only globals); block edits to defaults.
-- [ ] Drop SVG avatars; re-encode uploads with `sharp`; exact filename match in `deleteDateImage` instead of `includes`.
-- [ ] `helmet`, rate limiting on `/api/auth/*`, a single generic login error, JWT verification on the socket handshake.
+- [x] Google auth: client sends `await user.getIdToken()`; server calls `admin.auth().verifyIdToken()` and uses the verified email/picture. Same for Google registration.
+- [x] Add a `requireSelfOrAdmin` middleware on `PUT /users/:id`, `PUT /users/:id/password`, `POST /uploads/avatar/:id`.
+- [x] Replace every `...req.body` with explicit field whitelists (users: `name`, `forename`, `email`, `username`; dates: `title`, `notes`, `category`). Add server-side `zod` validation.
+- [x] Categories: add `userId`, scope every query by it; defaults become per-user seeds (or read-only globals); block edits to defaults.
+- [x] Drop SVG avatars; re-encode uploads with `sharp`; exact filename match in `deleteDateImage` instead of `includes`.
+- [x] `helmet`, rate limiting on `/api/auth/*`, a single generic login error, JWT verification on the socket handshake.
 
 ### Phase 2 — Correctness & tests (~1–2 days)
 
-- [ ] Global error middleware (covers Multer errors).
-- [ ] Sane pagination defaults; server-side search; an aggregate stats endpoint for Home.
-- [ ] Rewrite the 12 failing tests by mocking `firebaseConfig`; add `dates` and `categories` suites including ownership/isolation between users.
+- [x] Global error middleware (covers Multer errors).
+- [x] Sane pagination defaults; server-side search; an aggregate stats endpoint for Home.
+- [x] Rewrite the 12 failing tests by mocking `firebaseConfig`; add `dates` and `categories` suites including ownership/isolation between users.
 
 ### Phase 3 — Maintenance & redeploy (~1 day)
 
-- [ ] `pnpm update` + audit fixes; move dev-only packages to `devDependencies`; approve `sharp` build scripts.
-- [ ] GitHub Actions: install → typecheck → lint → test (both apps) → build client.
-- [ ] Route-level code splitting (`React.lazy`) to break up the 720 kB bundle.
+- [x] `pnpm update` + audit fixes (one moderate advisory left, in `uuid`, pulled in by `firebase-admin`); move dev-only packages to `devDependencies`; approve `sharp` build scripts.
+- [x] GitHub Actions: install → typecheck → lint → test (both apps) → build client.
+- [x] Route-level code splitting (`React.lazy`) to break up the 720 kB bundle.
 - [ ] **Redeploy, with the config committed to the repo** (Dockerfile or platform config) and every required env var documented. Check MongoDB Atlas cluster and Firebase service account are still alive; rotate `SECRET_ACCESS_TOKEN` and the Firebase key.
 - [ ] Optional: JWT in an httpOnly cookie with short expiry + refresh token.
 

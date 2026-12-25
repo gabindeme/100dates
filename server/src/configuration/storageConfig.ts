@@ -1,9 +1,11 @@
 import multer from "multer";
+import { Constants } from "../constants/constants.js";
 
-// Middleware Multer to handle file uploads using memory storage for Firebase
+// Avatars are kept in memory, then re-encoded before being stored
 export const uploadConfig = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB max for avatars
+    fileSize: Constants.AVATAR_MAX_SIZE,
+    files: 1,
   },
 });

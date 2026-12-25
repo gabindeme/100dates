@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { DateInterface } from "@/interfaces/Dates";
 import { CategoryInterface } from "@/interfaces/Category";
 import { axiosConfig } from "@/config/axiosConfig";
 import { toast } from "sonner";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
+import { StarterChoice } from "@/components/customs/StarterChoice";
 import { Button } from "@/components/ui/button";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Heart,
   CheckCircle2,
@@ -18,22 +19,34 @@ import {
   Dices
 } from "lucide-react";
 
+interface DateStats {
+  total: number;
+  completed: number;
+  pending: number;
+  lastCompleted: DateInterface | null;
+}
+
 export const Home = () => {
   const { t } = useTranslation();
-  const [allDates, setAllDates] = useState<DateInterface[]>([]);
+  const [stats, setStats] = useState<DateStats>({ total: 0, completed: 0, pending: 0, lastCompleted: null });
+  const [suggestions, setSuggestions] = useState<DateInterface[]>([]);
   const [categories, setCategories] = useState<CategoryInterface[]>([]);
+  const [isEmpty, setIsEmpty] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [shuffleKey, setShuffleKey] = useState(0);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [datesRes, categoriesRes] = await Promise.all([
-          axiosConfig.get("/dates?page=0&size=100"),
+        const [statsRes, suggestionsRes, categoriesRes] = await Promise.all([
+          axiosConfig.get("/dates/stats"),
+          axiosConfig.get("/dates/suggestions"),
           axiosConfig.get("/categories")
         ]);
-        setAllDates(datesRes.data.dates);
+        setStats(statsRes.data);
+        setIsEmpty(statsRes.data.total === 0);
+        setSuggestions(suggestionsRes.data.dates);
         setCategories(categoriesRes.data);
       } catch (error: any) {
         toast.error(t(error.response?.data?.error || "errors.fetch_failed"));
@@ -44,38 +57,16 @@ export const Home = () => {
     fetchData();
   }, [t]);
 
-  // Statistics
-  const stats = useMemo(() => {
-    const completed = allDates.filter(d => d.done);
-    const pending = allDates.filter(d => !d.done);
-    return {
-      total: allDates.length,
-      completed: completed.length,
-      pending: pending.length,
-      percentage: allDates.length > 0 ? Math.round((completed.length / allDates.length) * 100) : 0
-    };
-  }, [allDates]);
+  const { lastCompleted } = stats;
+  const percentage = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
 
-  // Last completed date
-  const lastCompleted = useMemo(() => {
-    const completed = allDates.filter(d => d.done && d.date_realised);
-    if (completed.length === 0) return null;
-    return completed.sort((a, b) =>
-      new Date(b.date_realised!).getTime() - new Date(a.date_realised!).getTime()
-    )[0];
-  }, [allDates]);
-
-  // Random pending dates (3 random)
-  const randomPending = useMemo(() => {
-    const pending = allDates.filter(d => !d.done);
-    if (pending.length === 0) return [];
-    const shuffled = [...pending].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, 3);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allDates, shuffleKey]);
-
-  const handleReshuffle = () => {
-    setShuffleKey(prev => prev + 1);
+  const handleReshuffle = async () => {
+    try {
+      const response = await axiosConfig.get("/dates/suggestions");
+      setSuggestions(response.data.dates);
+    } catch (error: any) {
+      toast.error(t(error.response?.data?.error || "errors.fetch_failed"));
+    }
   };
 
   const getCategoryColor = (categoryName: string) => {
@@ -85,6 +76,17 @@ export const Home = () => {
 
   if (loading) {
     return <div className="flex justify-center p-8">{t("common.loading")}</div>;
+  }
+
+  if (isEmpty) {
+    return (
+      <div className="container mx-auto p-4 pb-24 max-w-7xl">
+        <StarterChoice
+          onAdded={() => navigate("/dates")}
+          onStartFromScratch={() => navigate("/dates", { state: { create: true } })}
+        />
+      </div>
+    );
   }
 
   return (
@@ -150,11 +152,11 @@ export const Home = () => {
             <TrendingUp className="h-4 w-4 text-purple-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-purple-600">{stats.percentage}%</div>
+            <div className="text-3xl font-bold text-purple-600">{percentage}%</div>
             <div className="w-full bg-muted rounded-full h-2 mt-2">
               <div
                 className="bg-purple-500 h-2 rounded-full transition-all duration-500"
-                style={{ width: `${stats.percentage}%` }}
+                style={{ width: `${percentage}%` }}
               />
             </div>
           </CardContent>
@@ -217,7 +219,7 @@ export const Home = () => {
               </CardTitle>
               <CardDescription>{t("dashboard.suggestions.description")}</CardDescription>
             </div>
-            {randomPending.length > 0 && (
+            {suggestions.length > 0 && (
               <Button
                 variant="outline"
                 size="icon"
@@ -230,9 +232,9 @@ export const Home = () => {
             )}
           </CardHeader>
           <CardContent>
-            {randomPending.length > 0 ? (
+            {suggestions.length > 0 ? (
               <div className="space-y-3">
-                {randomPending.map((date) => (
+                {suggestions.map((date) => (
                   <div
                     key={date._id}
                     className="p-3 rounded-lg border hover:shadow-md transition-shadow"

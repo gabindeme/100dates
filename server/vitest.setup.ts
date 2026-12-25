@@ -1,45 +1,16 @@
-// vitest.setup.ts
-import fs from "fs";
-import path from "path";
 import mongoose from "mongoose";
-import { beforeAll, afterAll, beforeEach, afterEach } from "vitest";
-import { User } from "./src/models/userModel.js";
-import { Log } from "./src/models/logModel.js";
-import { Config } from "./src/models/configModel.js";
+import { beforeAll, afterAll, beforeEach } from "vitest";
 
-import "dotenv/config";
-
-const uploadsDir = path.resolve(__dirname, "uploads/users/avatars");
-let initialAvatarFiles: string[] = [];
+// Test files run in parallel: each worker gets its own database.
 
 beforeAll(async () => {
-  await mongoose.connect(process.env.MONG_URI_TEST as string);
+  await mongoose.connect(process.env.MONG_URI_TEST as string, { dbName: `100dates-test-${process.env.VITEST_POOL_ID}` });
+  // Unique indexes are part of the behaviour under test
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 });
 
 beforeEach(async () => {
-  // Snapshot des fichiers existants AVANT test
-  if (fs.existsSync(uploadsDir)) {
-    initialAvatarFiles = fs.readdirSync(uploadsDir);
-  } else {
-    initialAvatarFiles = [];
-  }
-
-  // Reset BDD
-  await User.deleteMany({});
-  await Log.deleteMany({});
-  await Config.deleteMany({});
-});
-
-afterEach(() => {
-  if (!fs.existsSync(uploadsDir)) return;
-
-  const finalFiles = fs.readdirSync(uploadsDir);
-  const newFiles = finalFiles.filter((f) => !initialAvatarFiles.includes(f));
-
-  newFiles.forEach((file) => {
-    const fullPath = path.join(uploadsDir, file);
-    fs.unlinkSync(fullPath);
-  });
+  await Promise.all(Object.values(mongoose.models).map((model) => model.deleteMany({})));
 });
 
 afterAll(async () => {

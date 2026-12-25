@@ -3,6 +3,12 @@ import { axiosConfig } from "@/config/axiosConfig";
 
 type ConfigMap = Record<string, string>;
 
+// Used until an admin has saved a value. An empty accent keeps the colour of the theme.
+const DEFAULT_CONFIG: ConfigMap = {
+  APP_NAME: "100 Dates",
+  ACCENT_COLOR: "",
+};
+
 interface ConfigContextType {
   configValues: ConfigMap;
   getConfigValue: (keys: string[]) => Promise<ConfigMap>;
@@ -29,18 +35,12 @@ export const ConfigProvider: React.FC<ConfigProviderProps> = ({ children }) => {
         const res = await axiosConfig.get(`/config?keys=${missingKeys.join(",")}`);
         const foundConfig = res.data.config;
 
-        const configMap: ConfigMap = {};
-        const fetchedKeys = new Set<string>();
+        const configMap: ConfigMap = Object.fromEntries(missingKeys.map((key) => [key, DEFAULT_CONFIG[key] ?? ""]));
 
         for (const c of foundConfig) {
-          configMap[c.key] = c.value;
-          fetchedKeys.add(c.key);
-        }
-
-        // Marque les clés manquantes avec une valeur spéciale
-        for (const key of missingKeys) {
-          if (!fetchedKeys.has(key)) {
-            configMap[key] = "__NOT_FOUND__";
+          // Former placeholder, which the admin form could save as a real value
+          if (c.value && c.value !== "__NOT_FOUND__") {
+            configMap[c.key] = c.value;
           }
         }
 
@@ -48,7 +48,7 @@ export const ConfigProvider: React.FC<ConfigProviderProps> = ({ children }) => {
         return { ...configValues, ...configMap };
       } catch (err: any) {
         console.error("Config fetch failed:", err.response?.status, err.response?.data);
-        return configValues;
+        return { ...DEFAULT_CONFIG, ...configValues };
       }
     },
     [configValues],

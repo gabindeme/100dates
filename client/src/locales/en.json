@@ -57,7 +57,9 @@
         "new_password_max": "Password must be at most 25 characters long.",
         "new_password_confirm_min": "New password confirmation is at least 6 characters long.",
         "passwords_do_not_match": "Passwords do not match.",
-        "username_no_spaces": "Username must not contain leading, trailing, middle spaces or uppercase letters."
+        "username_no_spaces": "Username must not contain leading, trailing, middle spaces or uppercase letters.",
+        "no_file_selected": "No file selected",
+        "invalid_file_type": "The file must be an image"
       },
       "account_settings_title": "Account Settings",
       "account_settings_description": "Update your personal information and account details.",
@@ -84,7 +86,22 @@
       "change_password": "Change Password",
       "delete_account": "Delete account",
       "deleting_account": "Deleting account...",
-      "actions": "Actions"
+      "actions": "Actions",
+      "partner": {
+        "title": "My partner",
+        "description": "Invite your partner to share the same dates, memories and categories.",
+        "linked_description": "You share the same dates, memories and categories.",
+        "invite": "Create an invitation link",
+        "link_label": "Invitation link",
+        "copy": "Copy",
+        "copied": "Link copied",
+        "copy_failed": "Could not copy: select the link to copy it",
+        "expires": "Send this link to your partner. It works once, until {{date}}.",
+        "cancel_invitation": "Cancel the invitation",
+        "unlink": "Unlink",
+        "unlink_title": "Unlink from {{name}}?",
+        "unlink_description": "Nothing is deleted: each of you keeps the dates you created, with their photos, and no longer sees the other's."
+      }
     },
     "login": {
       "welcome_back": "Welcome Back",
@@ -234,6 +251,15 @@
           "confirm_text_invalid": "Confirmation text is incorrect"
         }
       }
+    },
+    "invitation": {
+      "title": "{{name}} is inviting you",
+      "description": "By accepting, you will share all your dates, memories and categories, including the ones you already have. Both of you will be able to edit and delete them.",
+      "accept": "Accept the invitation",
+      "decline": "Not now",
+      "register": "Create an account",
+      "login": "I already have an account",
+      "home": "Back to home"
     }
   },
   "components": {
@@ -409,13 +435,25 @@
       "upload_error": "Upload failed",
       "delete_success": "Photo deleted",
       "delete_error": "Delete failed"
+    },
+    "starter": {
+      "title": "Where do you want to start?",
+      "description": "Either way, you can add, edit and delete all your dates.",
+      "ideas_title": "100 ready-made ideas",
+      "ideas_description": "Start from a varied list (in French), then delete the ones you don't like.",
+      "ideas_action": "Add the 100 ideas",
+      "scratch_title": "Start from scratch",
+      "scratch_description": "Write your own ideas, one by one.",
+      "scratch_action": "Write my first idea"
     }
   },
   "server": {
     "global": {
       "errors": {
         "missing_fields": "Please fill in all required fields.",
-        "no_such_user": "No such user found."
+        "no_such_user": "No such user found.",
+        "invalid_fields": "Some fields are invalid.",
+        "internal": "Something went wrong on the server."
       }
     },
     "auth": {
@@ -424,7 +462,10 @@
         "password_no_match": "Passwords do not match",
         "email_taken": "This email is already taken",
         "username_taken": "This username is already taken",
-        "invalid_credentials": "Invalid credentials"
+        "invalid_credentials": "Invalid credentials",
+        "google_unavailable": "Google sign-in is not available",
+        "google_invalid": "Your Google session is not valid. Please sign in again.",
+        "too_many_attempts": "Too many attempts. Try again in a few minutes."
       },
       "messages": {
         "register_success": "Registered successfully",
@@ -435,11 +476,18 @@
     "upload": {
       "errors": {
         "no_file": "No file uploaded",
-        "invalid_file_type": "Invalid file type. Only jpg, jpeg, png, gif, and svg are allowed",
-        "limit": "File size exceeds the allowed limit."
+        "invalid_file_type": "Invalid file type. Only jpg, jpeg, png, gif and webp files are allowed",
+        "limit": "File size exceeds the allowed limit.",
+        "no_files": "No image was sent",
+        "max_images": "5 images maximum per date",
+        "image_not_found": "Image not found",
+        "storage_full": "The space for photos is full: delete some to add new ones",
+        "not_found": "Image not found"
       },
       "messages": {
-        "avatar_success": "Avatar updated successfully"
+        "avatar_success": "Avatar updated successfully",
+        "images_success": "Images added",
+        "image_deleted": "Image deleted"
       }
     },
     "users": {
@@ -470,6 +518,48 @@
         "log_deleted": "Log deleted successfully",
         "logs_cleared": "All logs cleared successfully"
       }
+    },
+    "categories": {
+      "errors": {
+        "already_exists": "This category already exists",
+        "not_found": "Category not found",
+        "cannot_delete_default": "Default categories cannot be deleted",
+        "cannot_edit_default": "Default categories cannot be edited"
+      },
+      "messages": {
+        "deleted": "Category deleted"
+      }
+    },
+    "dates": {
+      "errors": {
+        "not_found": "Date not found"
+      },
+      "messages": {
+        "deleted": "Date deleted",
+        "starter_added": "The ideas have been added to your list"
+      }
+    },
+    "couple": {
+      "errors": {
+        "invitation_invalid": "This invitation does not exist, has expired or has already been used.",
+        "own_invitation": "This is your own invitation: send the link to your partner.",
+        "already_linked": "One of you already has a partner. Unlink first from the account page.",
+        "not_linked": "You have no partner."
+      },
+      "messages": {
+        "linked": "You now share your dates!",
+        "unlinked": "You are no longer linked",
+        "invitation_cancelled": "Invitation cancelled"
+      }
     }
+  },
+  "errors": {
+    "network": "The server is not responding. Try again in a moment.",
+    "auth_failed": "Google sign-in failed",
+    "fetch_failed": "Could not load the data",
+    "save_failed": "Could not save",
+    "create_failed": "Could not create",
+    "update_failed": "Could not update",
+    "delete_failed": "Could not delete"
   }
 }

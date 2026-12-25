@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import sharp from "sharp";
-import { uploadToFirebase } from "../configuration/firebaseConfig.js";
+import { saveImage } from "./processImage.js";
 
 const getRandomHexColor = (): string => {
   const min = 0; // min = sombre (0 = noir)
@@ -62,9 +62,5 @@ export const generateRandomAvatar = async (userId: mongoose.Types.ObjectId): Pro
   // Convert SVG to PNG buffer
   const pngBuffer = await sharp(svgBuffer).png().toBuffer();
 
-  // Upload to Firebase Storage
-  const filename = `avatar_${userId}_${Date.now()}.png`;
-  const avatarUrl = await uploadToFirebase(pngBuffer, filename, "image/png", "avatars");
-
-  return avatarUrl;
+  return saveImage(pngBuffer, `avatar_${userId}`, "avatars");
 };
